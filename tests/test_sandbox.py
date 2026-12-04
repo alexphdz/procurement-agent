@@ -34,6 +34,7 @@ def _store_case(store: CaseStore) -> None:
                 {
                     "source_format": "txt",
                     "approval_status": "APPROVED",
+                    "delivery_site": "Monterrey / Plant 02",
                     "items": [{"description": "Guantes", "quantity": 40, "unit": "BOX"}],
                     "required_by": "2026-12-20",
                 }
@@ -49,14 +50,56 @@ def test_start_screen_lists_demo_requests(runtime):
     assert any("01_gloves_rfq.txt" in str(o) for o in app.sidebar.selectbox[0].options)
 
 
-def test_case_view_shows_only_built_stages(runtime):
-    _store_case(runtime)
+def _open(case_id: str) -> AppTest:
     app = AppTest.from_file(APP, default_timeout=30)
-    app.session_state["case_id"] = "PR-26-9001"
-    app.run()
+    app.session_state["case_id"] = case_id
+    return app.run()
 
+
+def _pending(store: CaseStore) -> None:
+    from datetime import date
+
+    from procurement_agent.config import load_buyer_config
+    from procurement_agent.tools.registry import ToolContext, execute
+    from procurement_agent.tools.rfq import start_rfq_drafting
+
+    _store_case(store)
+    case = store.load("PR-26-9001")
+    config = load_buyer_config()
+    start_rfq_drafting(case, store, config)
+    ctx = ToolContext(store=store, config=config, today=date(2026, 12, 4))
+    execute("search_suppliers", {"category": "safety_ppe"}, case, ctx)
+    execute(
+        "draft_rfq", {"supplier_ids": ["SUP-026", "SUP-029"], "message_body": "Hola"}, case, ctx
+    )
+    execute("submit_rfq_for_approval", {}, case, ctx)
+
+
+def test_intake_only_case_shows_no_agent_stages(runtime):
+    _store_case(runtime)  # INTAKE_DONE, no agent run
+    app = _open("PR-26-9001")
     assert not app.exception
     text = " ".join(m.value for m in app.markdown)
     assert "1. Received" in text and "4. Decision" in text
-    assert "Suppliers" not in text and "Approval" not in text.replace("Internal approval", "")
-    assert not [b for b in app.button if "Approve" in b.label]  # observation only
+    assert "6. RFQ draft" not in text and "7. Human approval" not in text
+
+
+def test_pending_case_shows_agent_steps_and_waits_for_approval(runtime):
+    _pending(runtime)
+    app = _open("PR-26-9001")
+    assert not app.exception
+    text = " ".join(m.value for m in app.markdown)
+    assert "5. RFQ agent" in text and "6. RFQ draft" in text and "waiting for your approval" in text
+
+
+def test_approve_without_name_is_refused_then_approve_sends(runtime):
+    _pending(runtime)
+    app = _open("PR-26-9001")
+    approve = next(b for b in app.button if b.label.startswith("✅"))
+    app = approve.click().run()
+    assert runtime.load("PR-26-9001").state == "RFQ_PENDING_APPROVAL"
+    assert any("Refused" in e.value for e in app.error)
+
+    app.text_input(key="approver").input("Alexis").run()
+    next(b for b in app.button if b.label.startswith("✅")).click().run()
+    assert runtime.load("PR-26-9001").state == "RFQ_SENT"

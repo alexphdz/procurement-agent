@@ -14,6 +14,11 @@ One request per possible intake action. Content is in Spanish or English on purp
 ## Steps
 
 ```bash
+uv run procure run demo/requests/01_gloves_rfq.txt --replace   # whole automatic flow, stops at approval
+uv run procure approve PR-26-9001 --by Alexis           # your approval → the system sends it
+uv run procure outbox PR-26-9001                        # what each supplier received
+
+# or stage by stage:
 uv run procure parse demo/requests/01_gloves_rfq.txt    # 1. text the LLM will see (no LLM call)
 uv run procure intake demo/requests/01_gloves_rfq.txt   # 2. extract + decide, creates the case
 uv run procure list                                     # 3. all cases and their state

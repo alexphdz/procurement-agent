@@ -137,8 +137,6 @@ def render_rfq_message(rfq: Rfq, supplier: Supplier) -> str:
         f"To: {supplier.email}",
         f"Subject: Request for Quotation {rfq.rfq_id}",
         "",
-        f"Dear {supplier.name},",
-        "",
         rfq.message_body,
         "",
         "--- RFQ details ---",

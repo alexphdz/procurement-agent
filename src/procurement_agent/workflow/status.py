@@ -5,16 +5,16 @@ from procurement_agent.models.rfq import Case, CaseState
 
 # What the user can do next, per state (and per intake action for INTAKE_DONE).
 NEXT_STEP_BY_ACTION = {
-    NextAction.RFQ: "The agent will draft the RFQ (Phase 2, in progress).",
+    NextAction.RFQ: "procure draft-rfq {id}   (the agent searches suppliers and drafts the RFQ)",
     NextAction.CLARIFY: "Ask the requester for the items listed above (sending is in the backlog).",
     NextAction.HOLD_FOR_APPROVAL: "Wait for internal approval of the request; nothing to send.",
     NextAction.CONTRACT_RELEASE: "Release against the contract (backlog); no RFQ needed.",
     NextAction.DO_NOT_SOURCE: "Nothing to do: the request is cancelled.",
 }
 NEXT_STEP_BY_STATE = {
-    CaseState.RFQ_DRAFTING: "The agent is drafting (or stopped with an error): procure show {id}",
-    CaseState.RFQ_PENDING_APPROVAL: "Review; optional edit; then approve or reject (--by NAME)",
-    CaseState.RFQ_APPROVED: "procure send {id}",
+    CaseState.RFQ_DRAFTING: "The agent stopped without submitting (see agent steps). Re-run it.",
+    CaseState.RFQ_PENDING_APPROVAL: "Your turn: procure approve {id} --by NAME  (or reject)",
+    CaseState.RFQ_APPROVED: "Approved but not sent (sending failed?): procure show {id}",
     CaseState.RFQ_REJECTED: "Closed (rejected).",
     CaseState.RFQ_SENT: "Waiting for supplier quotes (Phase 3). See: procure outbox {id}",
 }

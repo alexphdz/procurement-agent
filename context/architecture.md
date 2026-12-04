@@ -31,19 +31,24 @@ src/procurement_agent/
 │   ├── suppliers.py        load_suppliers, search_suppliers                     (Phase 2)
 │   ├── rfq.py              start_rfq_drafting, search_suppliers_for_case, draft_rfq,
 │   │                       submit_rfq_for_approval, send_rfq (hash check), render_rfq_message
-│   └── registry.py         Name + description + schema of each tool, per state  (Phase 2)
+│   └── registry.py         TOOLS (name, description, Pydantic input, handler), TOOLS_BY_STATE,
+│                           api_tools(state) → what the LLM sees, execute() → runs a call
+├── agent/
+│   └── rfq_agent.py        run_rfq_agent: hand-written tool-use loop (state-gated, trajectory saved)
 ├── llm/
-│   ├── client.py           Claude call (messages.parse → Pydantic). Nothing else calls the API.
+│   ├── client.py           Claude calls: extract (messages.parse) and run_turn (tool use). Only API caller.
 │   └── prompts/
-│       └── extract_purchase_request.md
+│       ├── extract_purchase_request.md
+│       └── rfq_agent.md
 ├── rules/                  Deterministic business logic
 │   ├── next_action.py      decide_next_action (5-step rule)
 │   └── units.py            normalize_unit: written aliases (pcs, kg, m³...) → Unit
 ├── workflow/               Orchestration steps called by the CLI (code decides the order)
 │   ├── intake.py           intake_file (+ replace, on_step progress) → Case + audit; delete_case
 │   ├── approvals.py        HUMAN ONLY: edit_rfq, approve_rfq, reject_rfq (never agent tools)
+│   ├── pipeline.py         run_pipeline (intake → agent → approval gate), approve_and_send
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
-├── cli.py                  `procure` CLI: parse, intake, list, show, suppliers, edit, approve, reject, send, outbox, audit, delete (+ one command per new step)
+├── cli.py                  `procure` CLI: run, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
 ├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
 └── config.py               BuyerConfig: loads config/buyer.json (sites → country, currency, incoterm, limits)
 ```
@@ -67,8 +72,16 @@ file ──► tools/intake.parse_inbound_message      (code)
      ──► PurchaseRequest + ActionDecision
 ```
 
-## From Phase 2: the agent
-- The state machine decides which tools are available.
-- `tools/registry.py` exposes those tools to the LLM (name, description, schema generated from Pydantic).
-- When the LLM requests a tool, the registry calls the real function in `tools/`.
-- Human actions (approve, reject, select) are NOT in the registry.
+## Phase 2 flow: the RFQ agent
+```
+run_pipeline(file)
+  intake (Phase 1) ──► action RFQ? ──► run_rfq_agent
+     loop: llm.run_turn(prompt, messages, registry.api_tools(case.state))
+           → tool_use → registry.execute → tools/rfq.py → result back to the LLM
+     search_suppliers → draft_rfq → submit_rfq_for_approval   (state → RFQ_PENDING_APPROVAL)
+  ⏸ human: approve_and_send (approve_rfq → send_rfq, hash checked) | reject_rfq
+```
+- The state machine decides which tools exist on each turn (`TOOLS_BY_STATE`); in any state
+  other than `RFQ_DRAFTING` the agent gets no tools.
+- Human actions and sending are NOT in the registry: the agent cannot call them.
+- Every tool call (input, output, error) is saved in `Case.agent_trajectory`.

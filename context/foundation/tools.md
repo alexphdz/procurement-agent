@@ -19,7 +19,8 @@
 | `send_purchase_order(po_id)` | 5 | Deterministic | Fails if there is no valid approval |
 
 ## Visibility rule
-The agent only receives the tools valid for the request's current state.
+The agent only receives the tools valid for the request's current state
+(`tools/registry.py` → `TOOLS_BY_STATE`; today only `RFQ_DRAFTING` has tools).
 
 ## Deterministic rules (not tools)
 - `decide_next_action(request)` — `rules/next_action.py` ✅

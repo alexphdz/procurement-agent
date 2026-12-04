@@ -31,9 +31,12 @@ Streamlit (dev dependency). Run: `uv run streamlit run sandbox/app.py`. Code: `s
 | 2. Read | Text given to the LLM | `InboundDocument` |
 | 3. Extracted | Request summary, items table, missing fields, spec gaps, suggestions | `PurchaseRequest` |
 | 4. Decision | Action + reasons (rule in code) | `ActionDecision` |
+| 5. RFQ agent | Each tool call: what the agent asked, what code answered, errors; agent's note | trajectory |
+| 6. RFQ draft | The message as a supplier receives it, invited suppliers, hash | `Rfq` versions |
+| 7. Human approval | ⏸ waiting: name + Approve and send / Reject; then the record | `ApprovalRecord` |
+| 8. Sent | One message per supplier (simulated outbox) | — |
 
-Added when the agent can do them: supplier search and RFQ draft with the agent's tool-call
-trajectory (each call's input/output), human approval gate, sent messages, quotes, comparison, PO.
+Added when the agent can do them: quotes, comparison, PO.
 
 ## Acceptance criteria (EARS)
 - WHEN the user presses Run THE SANDBOX SHALL run the agent and show its progress and every stage it performed.

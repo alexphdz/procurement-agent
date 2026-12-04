@@ -6,16 +6,20 @@ Only stages the agent can already perform are shown. No business logic here.
 """
 
 import os
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import streamlit as st
 
+from procurement_agent.config import load_buyer_config
 from procurement_agent.llm.client import MODEL, ClaudeLLM
 from procurement_agent.models import NextAction
-from procurement_agent.models.rfq import Case
+from procurement_agent.models.rfq import Case, CaseState
 from procurement_agent.store import DEFAULT_RUNTIME_DIR, CaseNotFoundError, CaseStore
-from procurement_agent.workflow.intake import intake_file
+from procurement_agent.tools.rfq import RfqError, render_rfq_message
+from procurement_agent.tools.suppliers import load_suppliers
+from procurement_agent.workflow.approvals import reject_rfq
+from procurement_agent.workflow.pipeline import approve_and_send, run_pipeline
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO_DIR = ROOT / "demo" / "requests"
@@ -35,11 +39,10 @@ STEP_LABELS = {
     "extract": f"Extracting the request with {MODEL}",
     "decide": "Deciding the next action",
     "store": "Saving the case",
+    "agent": "RFQ agent working (searching suppliers, drafting, submitting)",
 }
-# What happens after intake, per action. Only the RFQ path continues (agent in progress).
+# Where the automatic flow ends for requests that do not go to RFQ.
 FLOW_END = {
-    NextAction.RFQ: "Next: the agent searches suppliers and drafts the RFQ — being built "
-    "(Phase 2). The run stops here for now.",
     NextAction.CLARIFY: "Flow ends: the requester must answer the questions above.",
     NextAction.HOLD_FOR_APPROVAL: "Flow ends: the request needs internal approval first.",
     NextAction.CONTRACT_RELEASE: "Flow ends: release against the existing contract (no RFQ).",
@@ -108,19 +111,25 @@ def run(choice) -> None:
     path = write_email(*choice[1:]) if isinstance(choice, tuple) else choice
     with st.status("Agent working...", expanded=True) as status:
         try:
-            case = intake_file(
+            result = run_pipeline(
                 path,
                 get_llm(),
                 get_store(),
+                load_buyer_config(),
+                date.today(),
                 replace=True,
                 on_step=lambda step: st.write(f"• {STEP_LABELS[step]}"),
+                on_tool_call=lambda call: st.write(
+                    f"  {'✗' if call.is_error else '✓'} `{call.tool}`"
+                ),
             )
         except Exception as error:  # show any failure of the run instead of a stack trace
             status.update(label=f"Failed: {type(error).__name__}", state="error")
             st.error(str(error))
             return
-        status.update(label=f"Done: {case.decision.action}", state="complete", expanded=False)
-    st.session_state.case_id = case.case_id
+        state = "error" if result.error else "complete"
+        status.update(label=f"Stopped at: {result.case.state}", state=state, expanded=False)
+    st.session_state.case_id = result.case.case_id
 
 
 # --- Stages -----------------------------------------------------------------------------------
@@ -204,12 +213,99 @@ def case_view(case: Case) -> None:
     render_parsed(case)
     render_extracted(case)
     render_decision(case)
-    st.info(FLOW_END[case.decision.action])
+    if case.decision.action != NextAction.RFQ:
+        st.info(FLOW_END[case.decision.action])
+    else:
+        render_agent(case)
+        if case.current_rfq:
+            render_rfq(case)
+        if case.state in (
+            CaseState.RFQ_PENDING_APPROVAL,
+            CaseState.RFQ_APPROVED,
+            CaseState.RFQ_REJECTED,
+            CaseState.RFQ_SENT,
+        ):
+            render_approval(case)
+        if case.state == CaseState.RFQ_SENT:
+            render_sent(case)
     with st.expander("Audit trail (raw)"):
         for event in get_store().read_audit(case.case_id):
             st.markdown(f"`{event.at:%H:%M:%S}` **{event.event}** · {event.actor}")
             if event.details:
                 st.json(event.details, expanded=False)
+
+
+def render_agent(case: Case) -> None:
+    raw = [c.model_dump(mode="json") for c in case.agent_trajectory]
+    box = stage("5. RFQ agent: what it did (tool calls)", raw=raw, key="agent")
+    for number, call in enumerate(case.agent_trajectory, start=1):
+        mark = ":red[✗ error]" if call.is_error else ":green[✓]"
+        with box.expander(f"{number}. {call.tool}  {mark}", expanded=False):
+            st.markdown("**Agent asked:**")
+            st.json(call.input)
+            st.markdown("**Code answered:**")
+            if call.is_error:
+                st.error(call.output)
+            else:
+                st.json(call.output)
+    if case.agent_note:
+        box.markdown(f"🤖 *{case.agent_note}*")
+    if case.state == CaseState.RFQ_DRAFTING:
+        box.error("The agent stopped without submitting the RFQ for approval.")
+
+
+def render_rfq(case: Case) -> None:
+    rfq = case.current_rfq
+    box = stage(
+        "6. RFQ draft", raw=[v.model_dump(mode="json") for v in case.rfq_versions], key="rfq"
+    )
+    suppliers = {s.id: s for s in load_suppliers()}
+    box.markdown(
+        f"**{rfq.rfq_id}** · by **{rfq.author}** · hash `{rfq.content_hash()[:12]}` · "
+        f"invited: {', '.join(f'{i} ({suppliers[i].name})' for i in rfq.supplier_ids)}"
+    )
+    box.caption(f"What {suppliers[rfq.supplier_ids[0]].name} will receive:")
+    box.code(render_rfq_message(rfq, suppliers[rfq.supplier_ids[0]]), language=None)
+
+
+def render_approval(case: Case) -> None:
+    raw = case.approval.model_dump(mode="json") if case.approval else None
+    box = stage("7. Human approval", raw=raw, key="approval")
+    if case.approval:
+        a = case.approval
+        color = "green" if a.decision == "APPROVED" else "red"
+        box.markdown(
+            f":{color}[**{a.decision}**] by **{a.decided_by}** at {a.decided_at:%Y-%m-%d %H:%M}"
+            f" · hash `{a.content_hash[:12]}`" + (f" · {a.comment}" if a.comment else "")
+        )
+        return
+    box.markdown("⏸ **The agent is waiting for your approval.** Nothing is sent until you approve.")
+    name = box.text_input("Your name", key="approver")
+    col1, col2 = box.columns(2)
+    col1.button(
+        "✅ Approve and send",
+        type="primary",
+        on_click=decide,
+        args=(approve_and_send, case.case_id, name),
+    )
+    comment = col2.text_input("Rejection comment", key="reject_comment")
+    col2.button("❌ Reject", on_click=decide, args=(reject_rfq, case.case_id, name, comment))
+
+
+def decide(action, case_id: str, name: str, *extra) -> None:
+    store = get_store()
+    try:
+        action(store.load(case_id), name, store, *extra)
+    except RfqError as error:
+        st.session_state.flash = f"Refused: {error}"
+
+
+def render_sent(case: Case) -> None:
+    folder = get_store().outbox_dir / f"RFQ-{case.case_id}"
+    box = stage("8. Sent to suppliers (simulated)", key="sent")
+    for path in sorted(folder.glob("*.txt")):
+        with box.expander(path.name):
+            st.code(path.read_text(encoding="utf-8"), language=None)
 
 
 # --- Main -------------------------------------------------------------------------------------
@@ -227,6 +323,9 @@ if isinstance(choice, Path):
 if st.sidebar.button("▶ Run agent", type="primary", disabled=choice is None, width="stretch"):
     run(choice)
 
+flash = st.session_state.pop("flash", None)
+if flash:
+    st.error(flash)
 case_id = st.session_state.get("case_id")
 if case_id is None:
     st.markdown("### Pick a request in the sidebar and press **▶ Run agent**.")

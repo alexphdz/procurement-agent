@@ -71,6 +71,16 @@ class ApprovalRecord(StrictModel):
     comment: str | None = None
 
 
+class ToolCall(StrictModel):
+    """One tool call made by the agent: what it asked for and what code answered."""
+
+    at: datetime = Field(default_factory=utc_now)
+    tool: str
+    input: dict[str, Any]
+    output: Any
+    is_error: bool = False
+
+
 class Case(StrictModel):
     """One purchase request's journey through the flow. Stored as runtime/cases/<case_id>.json."""
 
@@ -86,6 +96,9 @@ class Case(StrictModel):
     approval: ApprovalRecord | None = None
     # Supplier IDs returned by search_suppliers during drafting: the only ones the agent may invite.
     searched_supplier_ids: list[str] = Field(default_factory=list)
+    # The agent's tool calls while drafting, in order, and its final message.
+    agent_trajectory: list[ToolCall] = Field(default_factory=list)
+    agent_note: str | None = None
 
     @property
     def current_rfq(self) -> Rfq | None:

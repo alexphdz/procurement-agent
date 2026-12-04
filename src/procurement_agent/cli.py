@@ -4,6 +4,7 @@ Runtime data goes to ./runtime (override with PROCURE_RUNTIME_DIR).
 """
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -43,6 +44,12 @@ def _print_case(case: Case) -> None:
         print(f"Spec gaps:   {'; '.join(request.spec_gaps)}   (blocking)")
     if request.spec_suggestions:
         print(f"Suggestions: {'; '.join(request.spec_suggestions)}   (advisory)")
+    if case.agent_trajectory:
+        print("\nAgent steps:")
+        for call in case.agent_trajectory:
+            _print_tool_call(call)
+        if case.agent_note:
+            print(f"  Agent: {case.agent_note}")
     rfq = case.current_rfq
     if rfq:
         print(f"\nRFQ:         {rfq.rfq_id}  (version {len(case.rfq_versions)}, by {rfq.author})")
@@ -141,6 +148,57 @@ def cmd_suppliers(args: argparse.Namespace) -> None:
         print(f"\nExcluded (lead time misses the date): {', '.join(result.excluded_by_lead_time)}")
 
 
+def _print_tool_call(call) -> None:
+    mark = "✗" if call.is_error else "✓"
+    print(f"  {mark} {call.tool}({json.dumps(call.input, ensure_ascii=False)[:90]})")
+
+
+def cmd_run(args: argparse.Namespace) -> None:
+    """The whole automatic flow for one file, up to the human approval gate."""
+    from datetime import date
+
+    from procurement_agent.config import load_buyer_config
+    from procurement_agent.llm.client import MODEL, ClaudeLLM
+    from procurement_agent.workflow.pipeline import run_pipeline
+
+    print(f"Running the agent ({MODEL}) on {args.file}...")
+    result = run_pipeline(
+        Path(args.file),
+        ClaudeLLM(),
+        _store(),
+        load_buyer_config(),
+        date.today(),
+        replace=args.replace,
+        on_step=lambda step: print(f"- {step}"),
+        on_tool_call=_print_tool_call,
+    )
+    print()
+    _print_case(result.case)
+    if result.error:
+        print(f"\nAgent error: {result.error}")
+
+
+def cmd_draft_rfq(args: argparse.Namespace) -> None:
+    """Run the RFQ agent on an existing case (state INTAKE_DONE, action RFQ)."""
+    from datetime import date
+
+    from procurement_agent.agent.rfq_agent import run_rfq_agent
+    from procurement_agent.config import load_buyer_config
+    from procurement_agent.llm.client import ClaudeLLM
+
+    store = _store()
+    case = run_rfq_agent(
+        store.load(args.case_id),
+        ClaudeLLM(),
+        store,
+        load_buyer_config(),
+        date.today(),
+        on_step=_print_tool_call,
+    )
+    print()
+    _print_case(case)
+
+
 def cmd_edit(args: argparse.Namespace) -> None:
     from procurement_agent.workflow.approvals import edit_rfq
 
@@ -152,10 +210,15 @@ def cmd_edit(args: argparse.Namespace) -> None:
 
 
 def cmd_approve(args: argparse.Namespace) -> None:
-    from procurement_agent.workflow.approvals import approve_rfq
+    """Human approval; the system then sends the exact approved RFQ (simulated)."""
+    from procurement_agent.workflow.pipeline import approve_and_send
 
     store = _store()
-    _print_case(approve_rfq(store.load(args.case_id), args.by, store))
+    case = store.load(args.case_id)
+    for path in approve_and_send(case, args.by, store):
+        print(f"Sent → {path}")
+    print()
+    _print_case(case)
 
 
 def cmd_reject(args: argparse.Namespace) -> None:
@@ -163,16 +226,6 @@ def cmd_reject(args: argparse.Namespace) -> None:
 
     store = _store()
     _print_case(reject_rfq(store.load(args.case_id), args.by, store, args.comment))
-
-
-def cmd_send(args: argparse.Namespace) -> None:
-    from procurement_agent.tools.rfq import send_rfq
-
-    store = _store()
-    case = store.load(args.case_id)
-    for path in send_rfq(case, store):
-        print(f"Sent → {path}")
-    print(f"\nState: {case.state}")
 
 
 def cmd_outbox(args: argparse.Namespace) -> None:
@@ -223,6 +276,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--category", help="Supplier category (omit to list the categories)")
     p.set_defaults(func=cmd_suppliers)
 
+    p = sub.add_parser(
+        "run", help="Whole automatic flow for a file: intake → agent → approval gate"
+    )
+    p.add_argument("file")
+    p.add_argument("--replace", action="store_true", help="Replace an existing case for it")
+    p.set_defaults(func=cmd_run)
+
+    p = sub.add_parser("draft-rfq", help="Run the RFQ agent on an existing case")
+    p.add_argument("case_id")
+    p.set_defaults(func=cmd_draft_rfq)
+
     p = sub.add_parser("edit", help="Human edit of a pending RFQ (keeps the agent's version)")
     p.add_argument("case_id")
     p.add_argument("--by", required=True, help="Your name")
@@ -231,7 +295,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--suppliers", nargs="+", help="New supplier list")
     p.set_defaults(func=cmd_edit)
 
-    p = sub.add_parser("approve", help="Approve the pending RFQ (human only)")
+    p = sub.add_parser("approve", help="Approve the pending RFQ (human only); it is then sent")
     p.add_argument("case_id")
     p.add_argument("--by", required=True, help="Your name (required)")
     p.set_defaults(func=cmd_approve)
@@ -241,10 +305,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--by", required=True, help="Your name (required)")
     p.add_argument("--comment")
     p.set_defaults(func=cmd_reject)
-
-    p = sub.add_parser("send", help="Send the approved RFQ (simulated: writes to runtime/outbox)")
-    p.add_argument("case_id")
-    p.set_defaults(func=cmd_send)
 
     p = sub.add_parser("outbox", help="Show the messages sent for a case")
     p.add_argument("case_id")
