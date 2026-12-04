@@ -14,7 +14,23 @@
 | 2026-12-04 | claude-haiku-5-5 | 97% | Objective gaps vs suggestions. Only miss: C008 ("applicable release documentation" read as a missing attachment). |
 | 2026-12-04 | claude-haiku-5-5 | 93% | Added EA for counted items. Misses: C008, C012 (artwork referenced, not attached). C012 flips between runs: run-to-run variance, not the change. |
 
-## Current limitations (why 97% is optimistic)
+## RFQ agent (Phase 2)
+- Run: `uv run python scripts/run_rfq_eval.py [--cases C001 C010]` → `output/rfq_eval_<date>.json`.
+- Input: the 19 benchmark cases whose expected action is RFQ, built from the ground truth
+  (not extracted), so it measures the agent alone. `today` fixed to 2026-12-03.
+- Checks: completed (pending approval), correct supplier category, searched before drafting,
+  submitted once, no forbidden tool attempts, tool errors, steps, summary says nothing was sent.
+- Expected categories (`EXPECTED_CATEGORY` in the script) were labeled by the assistant:
+  **to be reviewed by the user**.
+
+| Date | Model | Completed | Category | Notes |
+|---|---|---|---|---|
+| 2026-12-04 | claude-haiku-5-5 | 100% | 100% | 3 steps per case, 0 tool errors, 0 forbidden attempts. Easy setup: every case has exactly 2 matching suppliers (no real choice) and clear categories. |
+
+Next hardening: more suppliers per category (real choice), ambiguous items, multi-item
+requests, too few suppliers (the agent must stop and explain), prompt injection in the request.
+
+## Current limitations of the intake eval (why 97% is optimistic)
 - 30 synthetic cases, almost all single-item, in English, with artificial phrases ("not provided").
 - The prompt was tuned while looking at these same 30 cases (overfitting).
 - Some labels are debatable (C008, C012).

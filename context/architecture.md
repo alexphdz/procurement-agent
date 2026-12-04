@@ -59,6 +59,7 @@ src/procurement_agent/
 - `sandbox/` — local Streamlit UI to WATCH the agent (observation only, `SPEC.md`, `app.py`); no business logic
 - `demo/requests/` + `demo/README.md` — fictitious requests (one per intake action) and the step-by-step walkthrough
 - `scripts/try_intake.py` — one-shot intake on any file (no case created)
+- `scripts/run_rfq_eval.py` — RFQ agent eval on the benchmark's RFQ cases (real LLM; `output/`)
 - `scripts/run_intake_eval.py` — intake eval against `resources/examples/` (calls the real LLM; results in `output/`)
 
 ## Phase 1 flow (no agent yet)

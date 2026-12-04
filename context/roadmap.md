@@ -6,7 +6,7 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 |---|---|---|
 | 0. Foundations ✅ | Structure, rules, Pydantic models, simulated data | Python skeleton, supplier JSON, request examples |
 | 1. Intake ✅ | Email/message/PDF/XLSX/ERP JSON → validated `PurchaseRequest` + next action | Example requests come in and go out structured |
-| 2. RFQ | Search suppliers, draft RFQ, approval, simulated send | First approval gate working |
+| 2. RFQ ✅ | Autonomous agent: search suppliers, draft RFQ; human approval; simulated send | First approval gate working |
 | 3. Quotes | Simulated webhook, ingestion of validated quotes | Responses linked to RFQ + supplier |
 | 4. Comparison | Deterministic calculation + XLSX | Comparison table generated and notified |
 | 5. Purchase order | Human selection, PO draft, approval, simulated send | Complete end-to-end flow |
@@ -23,5 +23,6 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Request follow-ups**: corrections (e.g. C002 quantity 5000 → 6000) and duplicates (e.g. C029 resend). Detect by `request_id` and update/ignore.
 - **Questions to the requester**: send the `CLARIFY` questions and process the answer (today only the list is generated).
 - **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
+- **Reject with feedback**: the buyer rejects with comments and the agent redrafts (today reject is terminal).
 - **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
 - FX conversion, price breaks/MOQ, per-item award, per-field text evidence.
