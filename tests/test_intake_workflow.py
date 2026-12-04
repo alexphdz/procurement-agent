@@ -23,7 +23,7 @@ def _extracted(**overrides) -> ExtractedRequest:
         "requester": "",
         "delivery_site": "Monterrey / Plant 02",
         "cost_center": "",
-        "approval_status": "APPROVED",
+        "requisition_approval": "APPROVED",
         "priority": "NORMAL",
         "business_reason": "",
         "contract_reference": "",

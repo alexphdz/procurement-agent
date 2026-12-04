@@ -18,7 +18,7 @@ def _request(**overrides) -> PurchaseRequest:
     data = {
         "source_format": "txt",
         "request_id": "PR-26-4202",
-        "approval_status": "APPROVED",
+        "requisition_approval": "APPROVED",
         "delivery_site": "Puebla / WH01",
         "items": [{"description": "Refined sugar", "quantity": 5000, "unit": "KG"}],
         "required_by": "2026-12-18",

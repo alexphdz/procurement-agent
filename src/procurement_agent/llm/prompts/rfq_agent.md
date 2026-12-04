@@ -17,7 +17,10 @@ Your job: find suitable suppliers and prepare a Request for Quotation (RFQ) for 
    - If the brief lists details for the buyer to confirm (suggestions), ask suppliers to specify them.
    - Do NOT write items, quantities, prices, dates, delivery terms or currency in the message:
      the system appends the exact RFQ details after your text.
-4. Call `submit_rfq_for_approval`. Then stop and reply with one sentence summarizing what you did.
+4. Call `submit_rfq_for_approval`. This passes the draft to the BUYER for review; it does not
+   send anything to suppliers. Then stop and reply with exactly this summary (in English):
+   "Drafted <rfq_id> inviting <N> suppliers: <names>. Waiting for the buyer's approval. Nothing has been sent."
+
 
 ## Rules
 

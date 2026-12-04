@@ -34,6 +34,21 @@ ACTION_COLORS = {
     "CLARIFY": "orange",
     "DO_NOT_SOURCE": "gray",
 }
+# Plain-language meaning of each audit event.
+AUDIT_EVENTS = {
+    "case_created": "Request received, read and decided (case created).",
+    "case_deleted": "Case deleted (re-run or manual delete).",
+    "rfq_drafting_started": "Request is RFQ-ready: the agent starts working.",
+    "suppliers_searched": "The agent searched suppliers.",
+    "rfq_drafted": "The agent drafted the RFQ.",
+    "rfq_awaiting_buyer_approval": "The agent passed the RFQ to the buyer for review. "
+    "Nothing was sent.",
+    "agent_failed": "The agent stopped without finishing.",
+    "rfq_edited": "The buyer edited the RFQ (the agent's version is kept).",
+    "rfq_approved": "The buyer approved the RFQ.",
+    "rfq_rejected": "The buyer rejected the RFQ.",
+    "rfq_sent": "The system sent the approved RFQ to the suppliers.",
+}
 STEP_LABELS = {
     "parse": "Reading the document",
     "extract": f"Extracting the request with {MODEL}",
@@ -173,7 +188,8 @@ def render_extracted(case: Case) -> None:
     right.markdown(
         f"**Delivery site:** {request.delivery_site or '—'}  \n"
         f"**Required by:** {request.required_by or '—'}  \n"
-        f"**Internal approval:** {request.approval_status} · **Priority:** {request.priority}  \n"
+        f"**Requisition approval (requester side):** {request.requisition_approval}  \n"
+        f"**Priority:** {request.priority}  \n"
         f"**Contract:** {request.contract_reference or '—'}"
     )
     box.dataframe(
@@ -230,7 +246,8 @@ def case_view(case: Case) -> None:
             render_sent(case)
     with st.expander("Audit trail (raw)"):
         for event in get_store().read_audit(case.case_id):
-            st.markdown(f"`{event.at:%H:%M:%S}` **{event.event}** · {event.actor}")
+            meaning = AUDIT_EVENTS.get(event.event, "")
+            st.markdown(f"`{event.at:%H:%M:%S}` **{event.event}** · {event.actor} — {meaning}")
             if event.details:
                 st.json(event.details, expanded=False)
 
@@ -270,7 +287,11 @@ def render_rfq(case: Case) -> None:
 
 def render_approval(case: Case) -> None:
     raw = case.approval.model_dump(mode="json") if case.approval else None
-    box = stage("7. Human approval", raw=raw, key="approval")
+    box = stage("7. Your approval as buyer", raw=raw, key="approval")
+    box.caption(
+        "Authorizes sending this RFQ to the suppliers. Different from the requisition approval "
+        "in stage 3, which came from the requester's side."
+    )
     if case.approval:
         a = case.approval
         color = "green" if a.decision == "APPROVED" else "red"

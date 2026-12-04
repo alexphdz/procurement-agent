@@ -24,7 +24,7 @@ class ExtractedRequest(BaseModel):
     requester: str
     delivery_site: str
     cost_center: str
-    approval_status: ApprovalStatus
+    requisition_approval: ApprovalStatus
     priority: Priority
     business_reason: str
     contract_reference: str

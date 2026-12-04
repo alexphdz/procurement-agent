@@ -49,7 +49,7 @@ class PurchaseRequest(StrictModel):
     requester: str | None = None
     delivery_site: str | None = None
     cost_center: str | None = None
-    approval_status: ApprovalStatus = ApprovalStatus.UNKNOWN
+    requisition_approval: ApprovalStatus = ApprovalStatus.UNKNOWN
     priority: Priority = Priority.UNKNOWN
     business_reason: str | None = None
     contract_reference: str | None = None

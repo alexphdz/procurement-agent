@@ -100,7 +100,9 @@ def submit_rfq_for_approval(case: Case, store: CaseStore) -> Case:
     if case.current_rfq is None:
         raise RfqError("Nothing to submit: call draft_rfq first")
     case.state = CaseState.RFQ_PENDING_APPROVAL
-    save_with_audit(case, store, "agent", "rfq_submitted", hash=case.current_rfq.content_hash())
+    save_with_audit(
+        case, store, "agent", "rfq_awaiting_buyer_approval", hash=case.current_rfq.content_hash()
+    )
     return case
 
 

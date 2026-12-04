@@ -38,7 +38,7 @@ def _case(action=NextAction.RFQ, site="Monterrey / Plant 02") -> Case:
         {
             "source_format": "txt",
             "request_id": "PR-26-9001",
-            "approval_status": "APPROVED",
+            "requisition_approval": "APPROVED",
             "delivery_site": site,
             "items": [{"description": "Nitrile gloves", "quantity": 40, "unit": "BOX"}],
             "required_by": "2026-12-20",

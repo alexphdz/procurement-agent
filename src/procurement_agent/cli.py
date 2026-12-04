@@ -30,7 +30,8 @@ def _print_case(case: Case) -> None:
     print(
         f"Site:        {request.delivery_site or '-'}   Cost center: {request.cost_center or '-'}"
     )
-    print(f"Req. approval: {request.approval_status} (internal)   Priority: {request.priority}")
+    print(f"Requisition: {request.requisition_approval} (approval on the requester side)")
+    print(f"Priority:    {request.priority}")
     print(f"Required by: {request.required_by or '-'}")
     print("Items:")
     for index, item in enumerate(request.items, start=1):

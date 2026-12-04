@@ -30,7 +30,7 @@ def _extracted(**overrides) -> ExtractedRequest:
         "requester": "",
         "delivery_site": "Puebla / WH01",
         "cost_center": "",
-        "approval_status": "APPROVED",
+        "requisition_approval": "APPROVED",
         "priority": "NORMAL",
         "business_reason": "",
         "contract_reference": "",
@@ -63,7 +63,7 @@ def test_valid_extraction_builds_purchase_request():
 
     assert request.source_format == SourceFormat.TXT
     assert request.request_id == "PR-26-4202"
-    assert request.approval_status == ApprovalStatus.APPROVED
+    assert request.requisition_approval == ApprovalStatus.APPROVED
     assert request.items[0].unit == Unit.KG
     assert request.required_by.isoformat() == "2026-12-18"
     assert request.missing_fields == []

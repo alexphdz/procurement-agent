@@ -10,7 +10,7 @@ def decide_next_action(request: PurchaseRequest) -> ActionDecision:
     4. Has a contract reference     → CONTRACT_RELEASE
     5. Otherwise                    → RFQ
     """
-    status = request.approval_status
+    status = request.requisition_approval
     if status == ApprovalStatus.CANCELLED:
         return ActionDecision(action=NextAction.DO_NOT_SOURCE, reasons=["request is cancelled"])
 
@@ -18,12 +18,12 @@ def decide_next_action(request: PurchaseRequest) -> ActionDecision:
     gaps += [f"spec gap: {gap}" for gap in request.spec_gaps]
     if gaps:
         if status != ApprovalStatus.APPROVED:
-            gaps.append(f"approval status is {status}")
+            gaps.append(f"requisition approval is {status}")
         return ActionDecision(action=NextAction.CLARIFY, reasons=gaps)
 
     if status != ApprovalStatus.APPROVED:
         return ActionDecision(
-            action=NextAction.HOLD_FOR_APPROVAL, reasons=[f"approval status is {status}"]
+            action=NextAction.HOLD_FOR_APPROVAL, reasons=[f"requisition approval is {status}"]
         )
 
     if request.contract_reference:

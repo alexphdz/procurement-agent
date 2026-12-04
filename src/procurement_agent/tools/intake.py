@@ -139,7 +139,7 @@ def _to_purchase_request(
         requester=_blank_to_none(extracted.requester),
         delivery_site=_blank_to_none(extracted.delivery_site),
         cost_center=_blank_to_none(extracted.cost_center),
-        approval_status=extracted.approval_status,
+        requisition_approval=extracted.requisition_approval,
         priority=extracted.priority,
         business_reason=_blank_to_none(extracted.business_reason),
         contract_reference=_blank_to_none(extracted.contract_reference),

@@ -20,7 +20,7 @@ def _extracted(**overrides) -> ExtractedRequest:
         "requester": "",
         "delivery_site": "Monterrey / Plant 02",
         "cost_center": "",
-        "approval_status": "APPROVED",
+        "requisition_approval": "APPROVED",
         "priority": "NORMAL",
         "business_reason": "",
         "contract_reference": "",
@@ -93,7 +93,7 @@ def test_non_rfq_request_stops_after_intake(tmp_path, request_file):
     result = _run(
         request_file,
         CaseStore(tmp_path),
-        FakeLLM(_extracted(approval_status="CANCELLED"), AGENT_TURNS),
+        FakeLLM(_extracted(requisition_approval="CANCELLED"), AGENT_TURNS),
     )
     assert result.case.state == CaseState.INTAKE_DONE
     assert result.case.agent_trajectory == []

@@ -14,7 +14,7 @@
 
 ## Internal request (PurchaseRequest)
 - Carries no currency or incoterm: they are set when building the RFQ, from the buyer's config.
-- Fields: request_id, requested_on, department, requester, delivery_site, cost_center, approval_status, priority, business_reason, contract_reference, spec_gaps, spec_suggestions.
+- Fields: request_id, requested_on, department, requester, delivery_site, cost_center, requisition_approval, priority, business_reason, contract_reference, spec_gaps, spec_suggestions.
 - `quantity` and `required_by` are optional: if missing they are listed as missing, never invented.
 - `department`: if not stated, it may be derived from the signature/role or the sender (low risk, does not affect the action).
 - `priority`: URGENT only if the document marks it; otherwise NORMAL.
@@ -22,6 +22,7 @@
 - Two levels of specification feedback:
   - `spec_gaps` (BLOCKING → CLARIFY): objective gaps only — something referenced but not attached, the requester says "TBD/not specified", or an empty spec field in a form.
   - `spec_suggestions` (NON-BLOCKING): the LLM's opinion on what a supplier will ask; shown to the buyer at RFQ review.
+- Two different approvals: `requisition_approval` (requester side, read from the document, gates sourcing) vs the buyer's RFQ approval (`Case.approval`, gates sending).
 - Next action decided by code: CANCELLED → DO_NOT_SOURCE; missing fields/spec_gaps → CLARIFY; not approved → HOLD_FOR_APPROVAL; contract reference → CONTRACT_RELEASE; otherwise → RFQ.
 
 ## Currency

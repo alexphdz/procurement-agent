@@ -50,7 +50,7 @@ def predicted_fields(request: PurchaseRequest) -> dict:
         "Requester": request.requester,
         "Delivery site": request.delivery_site,
         "Cost center": request.cost_center,
-        "Status": request.approval_status.value,
+        "Status": request.requisition_approval.value,
         "Priority": request.priority.value,
         "Item / service": item.description,
         "Quantity": item.quantity,

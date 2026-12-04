@@ -14,7 +14,7 @@ def _request(**overrides):
         "source_format": "txt",
         "request_id": "PR-26-4202",
         "department": "Warehouse",
-        "approval_status": "APPROVED",
+        "requisition_approval": "APPROVED",
         "items": [_item()],
         "required_by": "2026-12-18",
     }
@@ -76,7 +76,7 @@ def test_rejects_unknown_unit_and_status():
     with pytest.raises(ValidationError):
         LineItem.model_validate(_item(unit="pallet"))
     with pytest.raises(ValidationError):
-        PurchaseRequest.model_validate(_request(approval_status="maybe"))
+        PurchaseRequest.model_validate(_request(requisition_approval="maybe"))
 
 
 def test_rejects_unknown_fields():

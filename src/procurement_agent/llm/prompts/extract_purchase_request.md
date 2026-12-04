@@ -19,7 +19,7 @@ You receive one document: an email, a chat message, a PDF, a spreadsheet, or an 
 5. Dates: ISO format YYYY-MM-DD. `required_by` is when the goods/service are needed
    (delivery date, "on site by", "need by"). `requested_on` is when the request was created.
    If a date is not stated, "". Do not compute dates from relative words.
-6. `approval_status`:
+6. `requisition_approval` (whether the requester's side approved spending on this request):
    - APPROVED only if the document explicitly says it is approved.
    - PENDING if it says pending/awaiting approval; DRAFT if draft; CANCELLED if cancelled.
    - UNKNOWN if the document does not say.

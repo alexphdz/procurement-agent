@@ -101,7 +101,10 @@ def _draft(case: Case, args: DraftRfqInput, ctx: ToolContext) -> dict:
 
 def _submit(case: Case, _args: NoInput, ctx: ToolContext) -> dict:
     submit_rfq_for_approval(case, ctx.store)
-    return {"state": case.state, "note": "Waiting for human approval. You are done."}
+    return {
+        "state": case.state,
+        "note": "Draft passed to the buyer for approval. Nothing was sent. You are done.",
+    }
 
 
 TOOLS: dict[str, ToolSpec] = {
@@ -123,7 +126,8 @@ TOOLS: dict[str, ToolSpec] = {
         ),
         ToolSpec(
             "submit_rfq_for_approval",
-            "Submit the current draft for human approval. Ends your work on this request.",
+            "Pass the current draft to the buyer for review and approval. Sends nothing to "
+            "suppliers. Ends your work on this request.",
             NoInput,
             _submit,
         ),

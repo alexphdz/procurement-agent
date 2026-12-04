@@ -33,7 +33,7 @@ def _store_case(store: CaseStore) -> None:
             purchase_request=PurchaseRequest.model_validate(
                 {
                     "source_format": "txt",
-                    "approval_status": "APPROVED",
+                    "requisition_approval": "APPROVED",
                     "delivery_site": "Monterrey / Plant 02",
                     "items": [{"description": "Guantes", "quantity": 40, "unit": "BOX"}],
                     "required_by": "2026-12-20",
