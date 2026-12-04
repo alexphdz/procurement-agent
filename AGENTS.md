@@ -25,6 +25,7 @@ como un paso aparte.
   - `constitution.md` reglas invariantes (aprobación primero, LLM no calcula, etc.)
   - `decisions.md`    decisiones de dominio vigentes (moneda, artículos, incoterms, límites)
   - `roadmap.md`      fases del pre-MVP
+  - `architecture.md` mapa del código: dónde están tools, llamadas al LLM, prompts, reglas
   - `foundation/`     tools del agente y set de evaluación
 - `specs/`    spec por feature (contexto efímero)
 - `src/procurement_agent/` código (`models/` = contratos Pydantic)

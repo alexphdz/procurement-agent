@@ -1,8 +1,14 @@
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from procurement_agent.models.enums import Currency, IncotermRule, RequestChannel, Unit
+from procurement_agent.models.enums import (
+    ApprovalStatus,
+    IncotermRule,
+    Priority,
+    SourceFormat,
+    Unit,
+)
 
 NonEmptyStr = Field(min_length=1)
 
@@ -12,7 +18,10 @@ class StrictModel(BaseModel):
 
 
 class Incoterm(StrictModel):
-    """An Incoterm is only complete with its named place (e.g. FOB + 'Puerto de Manzanillo')."""
+    """An Incoterm is only complete with its named place (e.g. FOB + 'Puerto de Manzanillo').
+
+    Not part of the internal request: it is set when building the RFQ (Phase 2).
+    """
 
     rule: IncotermRule
     named_place: str = NonEmptyStr
@@ -20,22 +29,46 @@ class Incoterm(StrictModel):
 
 class LineItem(StrictModel):
     description: str = NonEmptyStr
-    quantity: float = Field(gt=0)
-    unit: Unit
+    # None = not stated in the request (or unit not recognized). Never invented.
+    quantity: float | None = Field(default=None, gt=0)
+    unit: Unit | None = None
     specifications: str | None = None
-    internal_code: str | None = None
 
 
 class PurchaseRequest(StrictModel):
-    """Internal purchase request, normalized from any inbound channel."""
+    """Internal purchase request, normalized from any inbound format.
 
-    channel: RequestChannel
-    requester_area: str = NonEmptyStr
-    requester_name: str | None = None
-    requester_email: EmailStr | None = None
+    Currency and Incoterm are intentionally absent: internal requests don't carry them.
+    """
+
+    source_format: SourceFormat
+    request_id: str | None = None
+    requested_on: date | None = None
+    department: str | None = None
+    requester: str | None = None
+    delivery_site: str | None = None
+    cost_center: str | None = None
+    approval_status: ApprovalStatus = ApprovalStatus.UNKNOWN
+    priority: Priority = Priority.UNKNOWN
+    business_reason: str | None = None
+    contract_reference: str | None = None
     items: list[LineItem] = Field(min_length=1)
-    currency: Currency
-    delivery_location: str = NonEmptyStr
     required_by: date | None = None
-    incoterm: Incoterm | None = None
-    notes: str | None = None
+    # Objective gaps (referenced-but-missing, "TBD", empty form field). BLOCKING → CLARIFY.
+    spec_gaps: list[str] = Field(default_factory=list)
+    # LLM's advice on what a supplier may ask. NON-BLOCKING: shown to the buyer at RFQ review.
+    spec_suggestions: list[str] = Field(default_factory=list)
+
+    @computed_field
+    @property
+    def missing_fields(self) -> list[str]:
+        """Critical fields that are empty. Derived by code, never set by hand or by the LLM."""
+        missing = []
+        for index, item in enumerate(self.items, start=1):
+            if item.quantity is None:
+                missing.append(f"items[{index}].quantity")
+            if item.unit is None:
+                missing.append(f"items[{index}].unit")
+        if self.required_by is None:
+            missing.append("required_by")
+        return missing

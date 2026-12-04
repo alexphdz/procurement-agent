@@ -18,3 +18,10 @@ Una fase activa a la vez. Cada fase es una feature en `specs/` con su spec, plan
 4. Implementar
 5. Verificar (tests + prueba manual)
 6. Cerrar: actualizar `STATUS.md` y elegir la siguiente fase juntos
+
+## Backlog (fuera del pre-MVP por ahora)
+- **Follow-ups de solicitudes**: correcciones (ej. C002 cantidad 5000 → 6000) y duplicados (ej. C029 reenvío). Detectar por `request_id` y actualizar/ignorar.
+- **Preguntas al solicitante**: enviar las aclaraciones de `CLARIFY` y procesar la respuesta (hoy solo se genera la lista).
+- **Liberación contra contrato**: `contracts.json` simulado (proveedor, artículos, precio, vigencia, saldo); validar contrato y redactar la PO de liberación con aprobación. Hoy solo se marca `CONTRACT_RELEASE`.
+- **Specs obligatorias por categoría**: checklist determinista (ej. bomba → caudal, altura, material) para detectar faltas implícitas sin depender del LLM.
+- Conversión de moneda (FX), escalas de precio/MOQ, adjudicación por artículo, evidencia textual por campo.

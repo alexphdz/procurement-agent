@@ -5,8 +5,8 @@
 
 | Tool | Fase | Tipo | Qué hace |
 |---|---|---|---|
-| `parse_inbound_message(raw)` | 1 | Determinista | Texto + metadatos de email/mensaje/PDF |
-| `extract_purchase_request(text)` | 1 | LLM + validación | → `PurchaseRequest` |
+| `parse_inbound_message(path)` | 1 ✅ | Determinista | txt/eml/pdf/xlsx/json → `InboundDocument` (`tools/intake.py`) |
+| `extract_purchase_request(doc, llm)` | 1 ✅ | LLM + validación | → `PurchaseRequest` (`tools/intake.py`) |
 | `search_suppliers(filters)` | 2 | Determinista | Filtra proveedores (categoría, ubicación, plazo) |
 | `draft_rfq(request_id, supplier_ids)` | 2 | LLM redacta / código estructura | Borrador de RFQ |
 | `submit_rfq_for_approval(rfq_id)` | 2 | Determinista | Cambia estado a espera de aprobación |
@@ -20,3 +20,7 @@
 
 ## Regla de visibilidad
 El agente solo recibe las tools válidas para el estado actual de la solicitud.
+
+## Reglas deterministas (no son tools)
+- `decide_next_action(request)` — `rules/next_action.py` ✅
+- `normalize_unit(raw)` — `rules/units.py` ✅

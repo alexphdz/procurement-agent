@@ -5,7 +5,11 @@ description = "Pre-MVP procurement agent: purchase requests, RFQs, quote compari
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.17.0",
+    "openpyxl>=3.1.5",
+    "pdfplumber>=0.11.11",
     "pydantic[email]>=2.14.4",
+    "python-dotenv>=1.2.4",
 ]
 
 [build-system]

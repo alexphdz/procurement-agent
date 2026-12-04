@@ -1,0 +1,53 @@
+"""The ONLY module that calls the Claude API. Everything else receives an LLM via injection."""
+
+from pathlib import Path
+from typing import Protocol, TypeVar
+
+import anthropic
+from dotenv import load_dotenv
+from pydantic import BaseModel, ValidationError
+
+# Change here to upgrade the model (e.g. "claude-opus-5-5").
+MODEL = "claude-haiku-5-5"
+MAX_TOKENS = 16000
+PROMPTS_DIR = Path(__file__).parent / "prompts"
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class LLMOutputError(RuntimeError):
+    """The model did not return a valid structured output (refusal, truncation, bad schema)."""
+
+
+class LLM(Protocol):
+    def extract(self, system_prompt: str, user_text: str, output_model: type[T]) -> T: ...
+
+
+def load_prompt(name: str) -> str:
+    return (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8")
+
+
+class ClaudeLLM:
+    def __init__(self, model: str = MODEL):
+        load_dotenv()  # reads ANTHROPIC_API_KEY from .env
+        self.client = anthropic.Anthropic()
+        self.model = model
+
+    def extract(self, system_prompt: str, user_text: str, output_model: type[T]) -> T:
+        """One structured-output call: the response is validated against `output_model`."""
+        try:
+            response = self.client.messages.parse(
+                model=self.model,
+                max_tokens=MAX_TOKENS,
+                system=system_prompt,
+                messages=[{"role": "user", "content": user_text}],
+                output_format=output_model,
+            )
+        except ValidationError as error:
+            raise LLMOutputError(f"Output does not match {output_model.__name__}") from error
+
+        if response.stop_reason in ("refusal", "max_tokens"):
+            raise LLMOutputError(f"Model stopped with stop_reason={response.stop_reason}")
+        if response.parsed_output is None:
+            raise LLMOutputError("Model returned no structured output")
+        return response.parsed_output
