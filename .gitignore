@@ -1,0 +1,33 @@
+# --- Planificación local (no va al repo) ---
+specs/
+STATUS.md
+.claude/
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Salidas generadas por el agente ---
+output/
+
+# --- SO / editores ---
+.DS_Store
+.idea/
+.vscode/
+
+# --- Ejemplos locales (no van al repo) ---
+resources/
