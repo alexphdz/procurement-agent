@@ -36,4 +36,5 @@ select = ["E", "F", "I", "UP", "B"]
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "streamlit>=1.68.0",
 ]

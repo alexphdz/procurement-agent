@@ -8,38 +8,13 @@ import os
 import sys
 from pathlib import Path
 
-from procurement_agent.models import NextAction
-from procurement_agent.models.rfq import Case, CaseState
+from procurement_agent.models.rfq import Case
 from procurement_agent.store import DEFAULT_RUNTIME_DIR, CaseNotFoundError, CaseStore
-
-# What the user can do next, per state (and per intake action for INTAKE_DONE).
-NEXT_STEP_BY_ACTION = {
-    NextAction.RFQ: "procure draft-rfq {id}   (agent drafts the RFQ — coming in Phase 2, task 6)",
-    NextAction.CLARIFY: "Ask the requester for the items listed above (sending is in the backlog).",
-    NextAction.HOLD_FOR_APPROVAL: "Wait for internal approval of the request; nothing to send.",
-    NextAction.CONTRACT_RELEASE: "Release against the contract (backlog); no RFQ needed.",
-    NextAction.DO_NOT_SOURCE: "Nothing to do: the request is cancelled.",
-}
-NEXT_STEP_BY_STATE = {
-    CaseState.RFQ_DRAFTING: "The agent is drafting (or stopped with an error): procure show {id}",
-    CaseState.RFQ_PENDING_APPROVAL: "procure approve {id} --by NAME  |  procure reject {id}",
-    CaseState.RFQ_APPROVED: "procure send {id}",
-    CaseState.RFQ_REJECTED: "Closed (rejected).",
-    CaseState.RFQ_SENT: "Waiting for supplier quotes (Phase 3).",
-}
+from procurement_agent.workflow.status import next_step
 
 
 def _store() -> CaseStore:
     return CaseStore(Path(os.environ.get("PROCURE_RUNTIME_DIR", DEFAULT_RUNTIME_DIR)))
-
-
-def _next_step(case: Case) -> str:
-    template = (
-        NEXT_STEP_BY_ACTION[case.decision.action]
-        if case.state == CaseState.INTAKE_DONE
-        else NEXT_STEP_BY_STATE[case.state]
-    )
-    return template.format(id=case.case_id)
 
 
 def _print_case(case: Case) -> None:
@@ -68,7 +43,7 @@ def _print_case(case: Case) -> None:
         print(f"Spec gaps:   {'; '.join(request.spec_gaps)}   (blocking)")
     if request.spec_suggestions:
         print(f"Suggestions: {'; '.join(request.spec_suggestions)}   (advisory)")
-    print(f"\nNext step:   {_next_step(case)}")
+    print(f"\nNext step:   {next_step(case)}")
 
 
 def cmd_parse(args: argparse.Namespace) -> None:

@@ -12,7 +12,12 @@ from procurement_agent.tools.intake import extract_purchase_request, parse_inbou
 
 
 class CaseExistsError(ValueError):
-    pass
+    def __init__(self, case_id: str):
+        self.case_id = case_id
+        super().__init__(
+            f"Case {case_id} already exists (duplicates/follow-ups are not handled yet). "
+            f"Delete it first with: procure delete {case_id}"
+        )
 
 
 def intake_file(path: Path, llm: LLM, store: CaseStore, case_id: str | None = None) -> Case:
@@ -22,13 +27,11 @@ def intake_file(path: Path, llm: LLM, store: CaseStore, case_id: str | None = No
 
     case_id = case_id or _case_id_for(request)
     if store.exists(case_id):
-        raise CaseExistsError(
-            f"Case {case_id} already exists (duplicates/follow-ups are not handled yet). "
-            f"Delete it first with: procure delete {case_id}"
-        )
+        raise CaseExistsError(case_id)
     case = Case(
         case_id=case_id,
         created_at=utc_now(),
+        inbound=doc,
         purchase_request=request,
         decision=decision,
     )

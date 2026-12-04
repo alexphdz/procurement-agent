@@ -10,6 +10,7 @@ from pydantic import Field
 
 from procurement_agent.models.decision import ActionDecision
 from procurement_agent.models.enums import Currency
+from procurement_agent.models.inbound import InboundDocument
 from procurement_agent.models.request import (
     Incoterm,
     LineItem,
@@ -75,6 +76,8 @@ class Case(StrictModel):
 
     case_id: str = SafeId
     created_at: datetime
+    # What arrived, as parsed (headers, text sent to the LLM). Kept for audit and the sandbox.
+    inbound: InboundDocument | None = None
     purchase_request: PurchaseRequest
     decision: ActionDecision
     state: CaseState = CaseState.INTAKE_DONE

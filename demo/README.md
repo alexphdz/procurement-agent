@@ -27,3 +27,5 @@ uv run procure delete PR-26-9001                        # 9. delete to try again
 
 New commands are added as each Phase 2 task is built (`draft-rfq`, `edit`, `approve`, `reject`, `send`).
 Runtime data lives in `runtime/` (git-ignored); set `PROCURE_RUNTIME_DIR` to use another folder.
+
+Prefer a visual view? `uv run streamlit run sandbox/app.py` shows the same cases stage by stage.

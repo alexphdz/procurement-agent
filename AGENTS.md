@@ -25,6 +25,7 @@ as part of closing it, not as a separate step.
 - Test:    `uv run pytest`   # must pass before any commit
 - Lint:    `uv run ruff check .`
 - CLI:     `uv run procure --help` (step-by-step walkthrough in `demo/README.md`)
+- Sandbox: `uv run streamlit run sandbox/app.py` (visual step-by-step UI, see `sandbox/SPEC.md`)
 
 ## Structure
 - `context/`  durable context (the foundation) — read before any task
@@ -37,6 +38,8 @@ as part of closing it, not as a separate step.
 - `src/procurement_agent/` code (`models/` = Pydantic contracts)
 - `data/`     simulated data (suppliers)
 - `scripts/`  eval scripts
+- `sandbox/`  local test UI (Streamlit); no business logic
+- `demo/`     fictitious requests for manual testing
 - `resources/examples/` request benchmark (feed the agent ONLY `inputs/`; `evaluation/` is the answer key)
 - `tests/`    deterministic verification (the sensors)
 - `STATUS.md` where we stand right now

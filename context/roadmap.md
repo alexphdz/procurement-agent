@@ -17,7 +17,7 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 3. Tests first (especially approval gates and calculations)
 4. Implement
 5. Verify (tests + manual check)
-6. Close: update `STATUS.md` and choose the next phase together
+6. Close: update the sandbox UI (`sandbox/`) with the new stage, update `STATUS.md`, and choose the next phase together
 
 ## Backlog (outside the pre-MVP for now)
 - **Request follow-ups**: corrections (e.g. C002 quantity 5000 → 6000) and duplicates (e.g. C029 resend). Detect by `request_id` and update/ignore.

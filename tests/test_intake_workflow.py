@@ -56,6 +56,7 @@ def test_intake_creates_and_stores_case(tmp_path, request_file):
     assert case.case_id == "PR-1"
     assert case.state == CaseState.INTAKE_DONE
     assert case.decision.action == NextAction.RFQ
+    assert case.inbound.text == "Need 40 boxes of nitrile gloves"  # what arrived is kept
     assert store.load("PR-1") == case
     events = store.read_audit("PR-1")
     assert [e.event for e in events] == ["case_created"]
