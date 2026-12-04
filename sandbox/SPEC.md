@@ -42,10 +42,10 @@ One card per stage, top to bottom; completed stages filled in, future stages gre
 | 2. Parsed | Text sent to the LLM, metadata | `InboundDocument` JSON |
 | 3. Extracted | Request summary + items table; missing fields, spec gaps (blocking), suggestions (advisory) | `PurchaseRequest` JSON |
 | 4. Decision | Action badge + reasons | `ActionDecision` JSON |
-| 5. Suppliers (Phase 2) | Search results per category | search result JSON |
-| 6. RFQ draft (Phase 2) | RFQ document, invited suppliers, agent's tool-call trajectory | `Rfq` versions JSON |
-| 7. Approval (Phase 2) | Approve / Reject / Edit buttons, approval record, content hash | `ApprovalRecord` JSON |
-| 8. Sent (Phase 2) | Outbox messages per supplier | outbox files |
+| 5. Suppliers (Phase 2) ✅ | Search results; until task 6 a manual form acts as the agent | searched IDs |
+| 6. RFQ draft (Phase 2) ✅ | RFQ as the supplier receives it, versions (agent first), hash; trajectory in task 6 | `Rfq` versions JSON |
+| 7. Approval (Phase 2) ✅ | Edit / Approve / Reject (name from sidebar), approval record, hash | `ApprovalRecord` JSON |
+| 8. Sent (Phase 2) ✅ | Send button (approved only), outbox messages per supplier | outbox files |
 | 9+. Quotes, comparison, PO | Added in Phases 3–5 | |
 
 - Header: case ID, current state, next step (same text as the CLI).

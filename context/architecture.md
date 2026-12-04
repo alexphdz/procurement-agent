@@ -29,7 +29,8 @@ src/procurement_agent/
 ├── tools/                  The real tools: plain Python functions, same names as in tools.md
 │   ├── intake.py           parse_inbound_message, extract_purchase_request      (Phase 1)
 │   ├── suppliers.py        load_suppliers, search_suppliers                     (Phase 2)
-│   ├── rfq.py              draft_rfq, submit_rfq_for_approval, send_rfq         (Phase 2)
+│   ├── rfq.py              start_rfq_drafting, search_suppliers_for_case, draft_rfq,
+│   │                       submit_rfq_for_approval, send_rfq (hash check), render_rfq_message
 │   └── registry.py         Name + description + schema of each tool, per state  (Phase 2)
 ├── llm/
 │   ├── client.py           Claude call (messages.parse → Pydantic). Nothing else calls the API.
@@ -40,8 +41,10 @@ src/procurement_agent/
 │   └── units.py            normalize_unit: written aliases (pcs, kg, m³...) → Unit
 ├── workflow/               Orchestration steps called by the CLI (code decides the order)
 │   ├── intake.py           intake_file → Case (INTAKE_DONE) + audit; delete_case
+│   ├── approvals.py        HUMAN ONLY: edit_rfq, approve_rfq, reject_rfq (never agent tools)
+│   ├── rfq.py              manual_draft: a human acting as the agent until task 6
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
-├── cli.py                  `procure` CLI: parse, intake, list, show, suppliers, audit, delete (+ one command per new step)
+├── cli.py                  `procure` CLI: parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, send, outbox, audit, delete (+ one command per new step)
 ├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
 └── config.py               BuyerConfig: loads config/buyer.json (sites → country, currency, incoterm, limits)
 ```

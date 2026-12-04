@@ -29,7 +29,7 @@ def _print_case(case: Case) -> None:
     print(
         f"Site:        {request.delivery_site or '-'}   Cost center: {request.cost_center or '-'}"
     )
-    print(f"Approval:    {request.approval_status}   Priority: {request.priority}")
+    print(f"Req. approval: {request.approval_status} (internal)   Priority: {request.priority}")
     print(f"Required by: {request.required_by or '-'}")
     print("Items:")
     for index, item in enumerate(request.items, start=1):
@@ -43,6 +43,20 @@ def _print_case(case: Case) -> None:
         print(f"Spec gaps:   {'; '.join(request.spec_gaps)}   (blocking)")
     if request.spec_suggestions:
         print(f"Suggestions: {'; '.join(request.spec_suggestions)}   (advisory)")
+    rfq = case.current_rfq
+    if rfq:
+        print(f"\nRFQ:         {rfq.rfq_id}  (version {len(case.rfq_versions)}, by {rfq.author})")
+        print(f"Suppliers:   {', '.join(rfq.supplier_ids)}")
+        print(f"Delivery:    {rfq.incoterm.rule} {rfq.incoterm.named_place}")
+        print(f"Currency:    {rfq.currency}")
+        print(f"Reply by:    {rfq.response_deadline}   Hash: {rfq.content_hash()[:12]}")
+        print("Message:     " + rfq.message_body.replace("\n", "\n             "))
+    if case.approval:
+        a = case.approval
+        print(
+            f"\n{a.decision} by {a.decided_by} at {a.decided_at:%Y-%m-%d %H:%M} "
+            f"(hash {a.content_hash[:12]}){'  — ' + a.comment if a.comment else ''}"
+        )
     print(f"\nNext step:   {next_step(case)}")
 
 
@@ -127,6 +141,82 @@ def cmd_suppliers(args: argparse.Namespace) -> None:
         print(f"\nExcluded (lead time misses the date): {', '.join(result.excluded_by_lead_time)}")
 
 
+def cmd_draft_rfq(args: argparse.Namespace) -> None:
+    """Manual stand-in for the agent until task 6: same tools, same validations."""
+    from datetime import date
+
+    from procurement_agent.config import load_buyer_config
+    from procurement_agent.models import SupplierCategory
+    from procurement_agent.workflow.rfq import manual_draft
+
+    if not (args.category and args.suppliers):
+        sys.exit(
+            "The agent arrives in Phase 2 task 6. For now draft manually:\n"
+            "  procure draft-rfq <case_id> --category CATEGORY --suppliers ID ID [--body TEXT]"
+        )
+    store = _store()
+    case = store.load(args.case_id)
+    result = manual_draft(
+        case,
+        SupplierCategory(args.category),
+        args.suppliers,
+        args.body,
+        actor=f"{args.by} (manual)",
+        store=store,
+        config=load_buyer_config(),
+        today=date.today(),
+    )
+    print("search_suppliers →", ", ".join(s.id for s in result.suppliers) or "(none)")
+    print("draft_rfq        → ok")
+    print("submit           → RFQ_PENDING_APPROVAL\n")
+    _print_case(case)
+
+
+def cmd_edit(args: argparse.Namespace) -> None:
+    from procurement_agent.workflow.approvals import edit_rfq
+
+    store = _store()
+    case = store.load(args.case_id)
+    body = Path(args.body_file).read_text(encoding="utf-8") if args.body_file else args.body
+    edit_rfq(case, args.by, store, message_body=body, supplier_ids=args.suppliers)
+    _print_case(case)
+
+
+def cmd_approve(args: argparse.Namespace) -> None:
+    from procurement_agent.workflow.approvals import approve_rfq
+
+    store = _store()
+    _print_case(approve_rfq(store.load(args.case_id), args.by, store))
+
+
+def cmd_reject(args: argparse.Namespace) -> None:
+    from procurement_agent.workflow.approvals import reject_rfq
+
+    store = _store()
+    _print_case(reject_rfq(store.load(args.case_id), args.by, store, args.comment))
+
+
+def cmd_send(args: argparse.Namespace) -> None:
+    from procurement_agent.tools.rfq import send_rfq
+
+    store = _store()
+    case = store.load(args.case_id)
+    for path in send_rfq(case, store):
+        print(f"Sent → {path}")
+    print(f"\nState: {case.state}")
+
+
+def cmd_outbox(args: argparse.Namespace) -> None:
+    store = _store()
+    case = store.load(args.case_id)
+    folder = store.outbox_dir / f"RFQ-{case.case_id}"
+    if not folder.exists():
+        print("Nothing sent yet.")
+        return
+    for path in sorted(folder.glob("*.txt")):
+        print(f"===== {path.name}\n{path.read_text(encoding='utf-8')}")
+
+
 def cmd_delete(args: argparse.Namespace) -> None:
     from procurement_agent.workflow.intake import delete_case
 
@@ -163,6 +253,41 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("case_id")
     p.add_argument("--category", help="Supplier category (omit to list the categories)")
     p.set_defaults(func=cmd_suppliers)
+
+    p = sub.add_parser("draft-rfq", help="Draft the RFQ (manual stand-in for the agent for now)")
+    p.add_argument("case_id")
+    p.add_argument("--category", help="Supplier category to search")
+    p.add_argument("--suppliers", nargs="+", help="Supplier IDs to invite (from the search)")
+    p.add_argument("--body", default="Please send us your best quotation for the items below.")
+    p.add_argument("--by", default="cli-user", help="Your name (recorded as the drafter)")
+    p.set_defaults(func=cmd_draft_rfq)
+
+    p = sub.add_parser("edit", help="Human edit of a pending RFQ (keeps the agent's version)")
+    p.add_argument("case_id")
+    p.add_argument("--by", required=True, help="Your name")
+    p.add_argument("--body", help="New message text")
+    p.add_argument("--body-file", help="Read the new message text from a file")
+    p.add_argument("--suppliers", nargs="+", help="New supplier list")
+    p.set_defaults(func=cmd_edit)
+
+    p = sub.add_parser("approve", help="Approve the pending RFQ (human only)")
+    p.add_argument("case_id")
+    p.add_argument("--by", required=True, help="Your name (required)")
+    p.set_defaults(func=cmd_approve)
+
+    p = sub.add_parser("reject", help="Reject the pending RFQ (closes the case)")
+    p.add_argument("case_id")
+    p.add_argument("--by", required=True, help="Your name (required)")
+    p.add_argument("--comment")
+    p.set_defaults(func=cmd_reject)
+
+    p = sub.add_parser("send", help="Send the approved RFQ (simulated: writes to runtime/outbox)")
+    p.add_argument("case_id")
+    p.set_defaults(func=cmd_send)
+
+    p = sub.add_parser("outbox", help="Show the messages sent for a case")
+    p.add_argument("case_id")
+    p.set_defaults(func=cmd_outbox)
 
     p = sub.add_parser("delete", help="Delete a case to try it again (audit history is kept)")
     p.add_argument("case_id")

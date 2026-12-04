@@ -7,10 +7,10 @@
 |---|---|---|---|
 | `parse_inbound_message(path)` | 1 ✅ | Deterministic | txt/eml/pdf/xlsx/json → `InboundDocument` (`tools/intake.py`) |
 | `extract_purchase_request(doc, llm)` | 1 ✅ | LLM + validation | → `PurchaseRequest` (`tools/intake.py`) |
-| `search_suppliers(filters)` | 2 | Deterministic | Filters suppliers (category, location, lead time) |
-| `draft_rfq(request_id, supplier_ids)` | 2 | LLM drafts / code structures | RFQ draft |
-| `submit_rfq_for_approval(rfq_id)` | 2 | Deterministic | Moves the RFQ to awaiting approval |
-| `send_rfq(rfq_id)` | 2 | Deterministic | Fails if there is no valid approval |
+| `search_suppliers(category)` | 2 ✅ | Deterministic | Category from the LLM; country and date from the case (`tools/rfq.py` → `tools/suppliers.py`) |
+| `draft_rfq(supplier_ids, message_body)` | 2 ✅ | LLM drafts / code structures | Suppliers must come from the search; all other RFQ fields from request + config |
+| `submit_rfq_for_approval()` | 2 ✅ | Deterministic | RFQ_DRAFTING → RFQ_PENDING_APPROVAL |
+| `send_rfq()` | 2 ✅ | Deterministic, NOT an agent tool | Called by code after approval; fails without approval or if content changed (hash) |
 | `ingest_quote(payload)` | 3 | LLM + validation | → `Quote` linked to RFQ + supplier |
 | `get_quote_status(rfq_id)` | 3 | Deterministic | Received count, min/max, deadline |
 | `compare_quotes(rfq_id)` | 4 | Deterministic | Table + scores + non-comparable quotes |
@@ -24,3 +24,6 @@ The agent only receives the tools valid for the request's current state.
 ## Deterministic rules (not tools)
 - `decide_next_action(request)` — `rules/next_action.py` ✅
 - `normalize_unit(raw)` — `rules/units.py` ✅
+
+## Human-only actions (never tools) — `workflow/approvals.py`
+- `edit_rfq`, `approve_rfq`, `reject_rfq` ✅ (named human required; approval bound to the content hash)
