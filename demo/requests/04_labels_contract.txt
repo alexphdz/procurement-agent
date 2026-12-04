@@ -1,0 +1,12 @@
+From: warehouse@demo-manufacturing.example
+To: purchasing@demo-manufacturing.example
+Date: Fri, 04 Dec 2026 09:30:00 -0600
+Subject: PR-26-9004 - Thermal label rolls
+
+Hi Purchasing,
+
+Please order 200 ROLL of thermal labels 4x6 in, 1 in core, for Dallas / DC04.
+Required by 2026-12-18. Cost center WAR-140. Approved.
+This is covered by the existing supply agreement CTR-26-031.
+
+Warehouse Coordinator

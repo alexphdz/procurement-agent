@@ -1,0 +1,99 @@
+"""RFQ lifecycle: the case (one purchase request's journey), RFQ versions, approvals, audit."""
+
+import hashlib
+import json
+from datetime import UTC, date, datetime
+from enum import StrEnum
+from typing import Any
+
+from pydantic import Field
+
+from procurement_agent.models.decision import ActionDecision
+from procurement_agent.models.enums import Currency
+from procurement_agent.models.request import (
+    Incoterm,
+    LineItem,
+    NonEmptyStr,
+    PurchaseRequest,
+    StrictModel,
+)
+
+# Case IDs become file names: letters, digits, dash, underscore, dot (no path separators).
+SafeId = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+class CaseState(StrEnum):
+    INTAKE_DONE = "INTAKE_DONE"
+    RFQ_DRAFTING = "RFQ_DRAFTING"
+    RFQ_PENDING_APPROVAL = "RFQ_PENDING_APPROVAL"
+    RFQ_APPROVED = "RFQ_APPROVED"
+    RFQ_REJECTED = "RFQ_REJECTED"
+    RFQ_SENT = "RFQ_SENT"
+
+
+class Rfq(StrictModel):
+    """One RFQ version. Everything except supplier_ids and message_body comes from code."""
+
+    rfq_id: str = NonEmptyStr
+    case_id: str = NonEmptyStr
+    supplier_ids: list[str] = Field(min_length=1)
+    items: list[LineItem] = Field(min_length=1)
+    required_by: date | None
+    delivery_site: str = NonEmptyStr
+    incoterm: Incoterm
+    currency: Currency
+    response_deadline: date
+    message_body: str = NonEmptyStr
+    author: str = NonEmptyStr  # "agent" or the human editor's name; not part of the content
+
+    def content_hash(self) -> str:
+        """SHA-256 of what would be sent. Approval is bound to this exact content."""
+        content = self.model_dump(mode="json", exclude={"author"})
+        canonical = json.dumps(content, sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+class ApprovalDecision(StrEnum):
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+class ApprovalRecord(StrictModel):
+    decision: ApprovalDecision
+    decided_by: str = NonEmptyStr
+    decided_at: datetime
+    content_hash: str = NonEmptyStr
+    comment: str | None = None
+
+
+class Case(StrictModel):
+    """One purchase request's journey through the flow. Stored as runtime/cases/<case_id>.json."""
+
+    case_id: str = SafeId
+    created_at: datetime
+    purchase_request: PurchaseRequest
+    decision: ActionDecision
+    state: CaseState = CaseState.INTAKE_DONE
+    # rfq_versions[0] is the agent's proposal; later entries are human edits.
+    rfq_versions: list[Rfq] = Field(default_factory=list)
+    approval: ApprovalRecord | None = None
+    # Supplier IDs returned by search_suppliers during drafting: the only ones the agent may invite.
+    searched_supplier_ids: list[str] = Field(default_factory=list)
+
+    @property
+    def current_rfq(self) -> Rfq | None:
+        return self.rfq_versions[-1] if self.rfq_versions else None
+
+
+class AuditEvent(StrictModel):
+    """One line of runtime/audit.jsonl: who did what, when."""
+
+    at: datetime = Field(default_factory=utc_now)
+    case_id: str = NonEmptyStr
+    actor: str = NonEmptyStr  # "agent", "system" or a human name
+    event: str = NonEmptyStr  # e.g. case_created, rfq_drafted, rfq_edited, rfq_approved, rfq_sent
+    details: dict[str, Any] = Field(default_factory=dict)

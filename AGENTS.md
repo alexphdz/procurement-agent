@@ -24,6 +24,7 @@ as part of closing it, not as a separate step.
 - Build:   n/a (Python)
 - Test:    `uv run pytest`   # must pass before any commit
 - Lint:    `uv run ruff check .`
+- CLI:     `uv run procure --help` (step-by-step walkthrough in `demo/README.md`)
 
 ## Structure
 - `context/`  durable context (the foundation) — read before any task

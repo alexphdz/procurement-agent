@@ -6,6 +6,7 @@ from procurement_agent.models.enums import (
     NextAction,
     Priority,
     SourceFormat,
+    SupplierCategory,
     Unit,
 )
 from procurement_agent.models.inbound import InboundDocument
@@ -25,5 +26,6 @@ __all__ = [
     "PurchaseRequest",
     "SourceFormat",
     "Supplier",
+    "SupplierCategory",
     "Unit",
 ]

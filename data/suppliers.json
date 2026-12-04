@@ -1,89 +1,530 @@
 [
   {
     "id": "SUP-001",
-    "name": "Seguridad Industrial del Bajío",
-    "email": "ventas@seguridad-bajio.example",
+    "name": "Aceros del Norte",
+    "email": "ventas@acerosnorte.example",
     "country": "MX",
-    "city": "León",
-    "categories": ["ppe"],
-    "typical_lead_time_days": 5,
+    "city": "Monterrey",
+    "categories": [
+      "metals_steel"
+    ],
+    "serves_countries": [
+      "MX",
+      "US"
+    ],
+    "lead_time_days": 6,
     "currency": "MXN",
-    "default_incoterm": "DAP"
+    "default_incoterm": "DAP",
+    "active": true
   },
   {
     "id": "SUP-002",
-    "name": "ProtecMax Distribuciones",
-    "email": "cotizaciones@protecmax.example",
+    "name": "Steelco Bajío",
+    "email": "cotizaciones@steelco-bajio.example",
     "country": "MX",
-    "city": "Monterrey",
-    "categories": ["ppe", "mro"],
-    "typical_lead_time_days": 7,
+    "city": "Querétaro",
+    "categories": [
+      "metals_steel",
+      "construction_materials"
+    ],
+    "serves_countries": [
+      "MX"
+    ],
+    "lead_time_days": 5,
     "currency": "MXN",
-    "default_incoterm": "DAP"
+    "default_incoterm": "DAP",
+    "active": true
   },
   {
     "id": "SUP-003",
-    "name": "Empaques y Cartón del Norte",
-    "email": "rfq@empaquesnorte.example",
+    "name": "Materias Primas Alimentarias Puebla",
+    "email": "ventas@mpa-puebla.example",
     "country": "MX",
-    "city": "Saltillo",
-    "categories": ["packaging"],
-    "typical_lead_time_days": 15,
+    "city": "Puebla",
+    "categories": [
+      "food_ingredients"
+    ],
+    "serves_countries": [
+      "MX"
+    ],
+    "lead_time_days": 4,
     "currency": "MXN",
-    "default_incoterm": "FCA"
+    "default_incoterm": "DAP",
+    "active": true
   },
   {
     "id": "SUP-004",
-    "name": "Corrugados Occidente",
-    "email": "ventas@corrugados-occ.example",
+    "name": "Ingredientes del Centro",
+    "email": "rfq@ingredientes-centro.example",
     "country": "MX",
-    "city": "Guadalajara",
-    "categories": ["packaging"],
-    "typical_lead_time_days": 12,
+    "city": "Ciudad de México",
+    "categories": [
+      "food_ingredients"
+    ],
+    "serves_countries": [
+      "MX"
+    ],
+    "lead_time_days": 6,
     "currency": "MXN",
-    "default_incoterm": "DAP"
+    "default_incoterm": "FCA",
+    "active": true
   },
   {
     "id": "SUP-005",
+    "name": "Química Ibérica Lab",
+    "email": "pedidos@quimica-iberica.example",
+    "country": "ES",
+    "city": "Madrid",
+    "categories": [
+      "chemicals"
+    ],
+    "serves_countries": [
+      "ES",
+      "FR",
+      "DE",
+      "NL",
+      "MX"
+    ],
+    "lead_time_days": 4,
+    "currency": "EUR",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-006",
+    "name": "EuroLab Supplies",
+    "email": "quotes@eurolab-supplies.example",
+    "country": "DE",
+    "city": "Frankfurt",
+    "categories": [
+      "chemicals",
+      "testing_services"
+    ],
+    "serves_countries": [
+      "DE",
+      "ES",
+      "FR",
+      "NL"
+    ],
+    "lead_time_days": 5,
+    "currency": "EUR",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-007",
+    "name": "Colorantes y Químicos de Puebla",
+    "email": "ventas@colorantes-puebla.example",
+    "country": "MX",
+    "city": "Puebla",
+    "categories": [
+      "chemicals"
+    ],
+    "serves_countries": [
+      "MX"
+    ],
+    "lead_time_days": 5,
+    "currency": "MXN",
+    "default_incoterm": "EXW",
+    "active": true
+  },
+  {
+    "id": "SUP-008",
+    "name": "Textiles Hoteleros del Caribe",
+    "email": "ventas@textiles-caribe.example",
+    "country": "MX",
+    "city": "Cancún",
+    "categories": [
+      "textiles"
+    ],
+    "serves_countries": [
+      "MX"
+    ],
+    "lead_time_days": 7,
+    "currency": "MXN",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-009",
+    "name": "Hilaturas de León",
+    "email": "cotizaciones@hilaturas-leon.example",
+    "country": "MX",
+    "city": "León",
+    "categories": [
+      "textiles"
+    ],
+    "serves_countries": [
+      "MX",
+      "US"
+    ],
+    "lead_time_days": 6,
+    "currency": "MXN",
+    "default_incoterm": "FCA",
+    "active": true
+  },
+  {
+    "id": "SUP-010",
+    "name": "Aero Filtration Europe",
+    "email": "sales@aerofiltration.example",
+    "country": "FR",
+    "city": "Toulouse",
+    "categories": [
+      "industrial_mro"
+    ],
+    "serves_countries": [
+      "FR",
+      "DE",
+      "ES",
+      "NL"
+    ],
+    "lead_time_days": 5,
+    "currency": "EUR",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-011",
+    "name": "Präzisionswerkzeuge Nord",
+    "email": "angebote@pwn-tools.example",
+    "country": "DE",
+    "city": "Hamburg",
+    "categories": [
+      "industrial_mro"
+    ],
+    "serves_countries": [
+      "DE",
+      "FR",
+      "NL",
+      "ES"
+    ],
+    "lead_time_days": 4,
+    "currency": "EUR",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-012",
+    "name": "Gulf Freight Solutions",
+    "email": "quotes@gulffreight.example",
+    "country": "US",
+    "city": "Houston",
+    "categories": [
+      "logistics_services"
+    ],
+    "serves_countries": [
+      "US",
+      "MX"
+    ],
+    "lead_time_days": 2,
+    "currency": "USD",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-013",
+    "name": "Lone Star Logistics",
+    "email": "rfq@lonestar-logistics.example",
+    "country": "US",
+    "city": "Dallas",
+    "categories": [
+      "logistics_services"
+    ],
+    "serves_countries": [
+      "US"
+    ],
+    "lead_time_days": 2,
+    "currency": "USD",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-014",
+    "name": "Rotterdam Warehousing BV",
+    "email": "offerte@rdam-warehousing.example",
+    "country": "NL",
+    "city": "Rotterdam",
+    "categories": [
+      "logistics_services"
+    ],
+    "serves_countries": [
+      "NL",
+      "DE",
+      "FR"
+    ],
+    "lead_time_days": 3,
+    "currency": "EUR",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-015",
+    "name": "TransEuropa Logistik",
+    "email": "quotes@transeuropa.example",
+    "country": "DE",
+    "city": "Hamburg",
+    "categories": [
+      "logistics_services"
+    ],
+    "serves_countries": [
+      "DE",
+      "NL",
+      "FR",
+      "ES"
+    ],
+    "lead_time_days": 3,
+    "currency": "EUR",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-016",
+    "name": "Sensores Industriales del Norte",
+    "email": "ventas@sensores-norte.example",
+    "country": "MX",
+    "city": "Saltillo",
+    "categories": [
+      "electrical_electronics"
+    ],
+    "serves_countries": [
+      "MX",
+      "US"
+    ],
+    "lead_time_days": 3,
+    "currency": "MXN",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-017",
+    "name": "Northstar Components",
+    "email": "quotes@northstar-components.example",
+    "country": "US",
+    "city": "Chicago",
+    "categories": [
+      "electrical_electronics",
+      "it_hardware_software"
+    ],
+    "serves_countries": [
+      "US",
+      "CA",
+      "MX",
+      "MY"
+    ],
+    "lead_time_days": 4,
+    "currency": "USD",
+    "default_incoterm": "FCA",
+    "active": true
+  },
+  {
+    "id": "SUP-018",
+    "name": "Empaques Flexibles Toluca",
+    "email": "ventas@flexibles-toluca.example",
+    "country": "MX",
+    "city": "Toluca",
+    "categories": [
+      "packaging"
+    ],
+    "serves_countries": [
+      "MX",
+      "US"
+    ],
+    "lead_time_days": 7,
+    "currency": "MXN",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-019",
+    "name": "CartonPack USA",
+    "email": "rfq@cartonpack-usa.example",
+    "country": "US",
+    "city": "Miami",
+    "categories": [
+      "packaging"
+    ],
+    "serves_countries": [
+      "US",
+      "MX"
+    ],
+    "lead_time_days": 5,
+    "currency": "USD",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-020",
+    "name": "SecureSoft Licensing",
+    "email": "licensing@securesoft.example",
+    "country": "US",
+    "city": "Boston",
+    "categories": [
+      "it_hardware_software"
+    ],
+    "serves_countries": [
+      "US",
+      "CA"
+    ],
+    "lead_time_days": 2,
+    "currency": "USD",
+    "default_incoterm": "DDP",
+    "active": true
+  },
+  {
+    "id": "SUP-021",
+    "name": "Fleet Tire Supply Texas",
+    "email": "sales@fleettire-tx.example",
+    "country": "US",
+    "city": "Dallas",
+    "categories": [
+      "fleet_automotive"
+    ],
+    "serves_countries": [
+      "US"
+    ],
+    "lead_time_days": 2,
+    "currency": "USD",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-022",
+    "name": "RoadMax Tires",
+    "email": "quotes@roadmax.example",
+    "country": "US",
+    "city": "Houston",
+    "categories": [
+      "fleet_automotive"
+    ],
+    "serves_countries": [
+      "US",
+      "MX"
+    ],
+    "lead_time_days": 3,
+    "currency": "USD",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-023",
+    "name": "Andes Mining Supply",
+    "email": "ventas@andes-mining.example",
+    "country": "CL",
+    "city": "Antofagasta",
+    "categories": [
+      "industrial_mro"
+    ],
+    "serves_countries": [
+      "CL",
+      "PE"
+    ],
+    "lead_time_days": 4,
+    "currency": "USD",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-024",
+    "name": "Minera Industrial Sur",
+    "email": "cotizaciones@minera-sur.example",
+    "country": "PE",
+    "city": "Lima",
+    "categories": [
+      "industrial_mro"
+    ],
+    "serves_countries": [
+      "PE",
+      "CL"
+    ],
+    "lead_time_days": 6,
+    "currency": "USD",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-025",
+    "name": "BioTest Labs Valencia",
+    "email": "info@biotest-valencia.example",
+    "country": "ES",
+    "city": "Valencia",
+    "categories": [
+      "testing_services"
+    ],
+    "serves_countries": [
+      "ES",
+      "FR"
+    ],
+    "lead_time_days": 3,
+    "currency": "EUR",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-026",
     "name": "Ferretería Industrial Central",
     "email": "mayoreo@ferrecentral.example",
     "country": "MX",
     "city": "Querétaro",
-    "categories": ["mro", "tools"],
-    "typical_lead_time_days": 3,
+    "categories": [
+      "industrial_mro",
+      "safety_ppe"
+    ],
+    "serves_countries": [
+      "MX"
+    ],
+    "lead_time_days": 3,
     "currency": "MXN",
-    "default_incoterm": "DAP"
+    "default_incoterm": "DAP",
+    "active": true
   },
   {
-    "id": "SUP-006",
-    "name": "Lone Star Industrial Supply",
-    "email": "quotes@lonestar-supply.example",
-    "country": "US",
-    "city": "Laredo",
-    "categories": ["mro", "tools", "ppe"],
-    "typical_lead_time_days": 10,
-    "currency": "USD",
-    "default_incoterm": "FCA"
-  },
-  {
-    "id": "SUP-007",
-    "name": "Químicos y Lubricantes Alfa",
-    "email": "ventas@quimicosalfa.example",
+    "id": "SUP-027",
+    "name": "Tornillería Regiomontana",
+    "email": "ventas@tornilleria-regio.example",
     "country": "MX",
-    "city": "Puebla",
-    "categories": ["chemicals", "lubricants"],
-    "typical_lead_time_days": 8,
+    "city": "Monterrey",
+    "categories": [
+      "industrial_mro"
+    ],
+    "serves_countries": [
+      "MX"
+    ],
+    "lead_time_days": 2,
     "currency": "MXN",
-    "default_incoterm": "EXW"
+    "default_incoterm": "DAP",
+    "active": true
   },
   {
-    "id": "SUP-008",
+    "id": "SUP-029",
+    "name": "Protección Industrial Regiomontana",
+    "email": "ventas@proteccion-regio.example",
+    "country": "MX",
+    "city": "Monterrey",
+    "categories": [
+      "safety_ppe"
+    ],
+    "serves_countries": [
+      "MX",
+      "US"
+    ],
+    "lead_time_days": 4,
+    "currency": "MXN",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-028",
     "name": "Papelería Corporativa Express",
     "email": "pedidos@papeleria-express.example",
     "country": "MX",
     "city": "Ciudad de México",
-    "categories": ["office"],
-    "typical_lead_time_days": 2,
+    "categories": [
+      "office_furniture"
+    ],
+    "serves_countries": [
+      "MX"
+    ],
+    "lead_time_days": 2,
     "currency": "MXN",
     "default_incoterm": "DDP",
     "active": false

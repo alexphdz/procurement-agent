@@ -21,8 +21,9 @@ dist/
 .coverage
 htmlcov/
 
-# --- Agent outputs ---
+# --- Agent outputs and runtime state ---
 output/
+runtime/
 
 # --- OS / editors ---
 .DS_Store

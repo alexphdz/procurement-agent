@@ -1,0 +1,12 @@
+From: facilities@demo-manufacturing.example
+To: compras@demo-manufacturing.example
+Date: Fri, 04 Dec 2026 09:20:00 -0600
+Subject: PR-26-9003 - sillas ergonómicas
+
+Buen día,
+
+Necesitamos 12 sillas ergonómicas de oficina, color negro, con soporte lumbar,
+para Querétaro / Offices. Fecha requerida: 2026-12-28.
+Centro de costo FAC-120. Pendiente de aprobación del director de planta.
+
+Coordinador de Facilities

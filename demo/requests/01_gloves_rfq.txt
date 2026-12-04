@@ -1,0 +1,13 @@
+From: almacen@demo-manufacturing.example
+To: compras@demo-manufacturing.example
+Date: Fri, 04 Dec 2026 09:00:00 -0600
+Subject: Solicitud PR-26-9001 - guantes de nitrilo
+
+Hola Compras,
+
+Solicito 40 cajas de guantes de nitrilo talla M, libres de polvo, caja de 100 piezas.
+Entrega en Monterrey / Plant 02 a más tardar el 2026-12-20.
+Centro de costo ALM-200. Aprobado por la gerencia de Almacén.
+
+Saludos,
+Coordinador de Almacén

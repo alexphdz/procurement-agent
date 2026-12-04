@@ -19,15 +19,16 @@ Each responsibility has exactly ONE place:
 ```
 src/procurement_agent/
 ├── models/                 Pydantic contracts (no logic)
-│   ├── enums.py            Unit, Currency, IncotermRule, ApprovalStatus, Priority, NextAction
+│   ├── enums.py            Unit, Currency, SupplierCategory, IncotermRule, ApprovalStatus, Priority, NextAction
 │   ├── request.py          PurchaseRequest, LineItem, Incoterm
 │   ├── decision.py         ActionDecision (action + reasons)
 │   ├── inbound.py          InboundDocument (file converted to text + metadata)
+│   ├── rfq.py              Case, CaseState, Rfq (+ content_hash), ApprovalRecord, AuditEvent
 │   ├── extraction.py       ExtractedRequest: what the LLM returns (tolerant, "" = not stated)
 │   └── supplier.py         Supplier
 ├── tools/                  The real tools: plain Python functions, same names as in tools.md
 │   ├── intake.py           parse_inbound_message, extract_purchase_request      (Phase 1)
-│   ├── suppliers.py        search_suppliers                                     (Phase 2)
+│   ├── suppliers.py        load_suppliers, search_suppliers                     (Phase 2)
 │   ├── rfq.py              draft_rfq, submit_rfq_for_approval, send_rfq         (Phase 2)
 │   └── registry.py         Name + description + schema of each tool, per state  (Phase 2)
 ├── llm/
@@ -37,10 +38,18 @@ src/procurement_agent/
 ├── rules/                  Deterministic business logic
 │   ├── next_action.py      decide_next_action (5-step rule)
 │   └── units.py            normalize_unit: written aliases (pcs, kg, m³...) → Unit
-└── suppliers.py            Loads data/suppliers.json (moves to tools/suppliers.py in Phase 2)
+├── workflow/               Orchestration steps called by the CLI (code decides the order)
+│   └── intake.py           intake_file → Case (INTAKE_DONE) + audit; delete_case
+├── cli.py                  `procure` CLI: parse, intake, list, show, suppliers, audit, delete (+ one command per new step)
+├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
+└── config.py               BuyerConfig: loads config/buyer.json (sites → country, currency, incoterm, limits)
 ```
 
 ## Outside `src/`
+- `config/buyer.json` — buyer settings (company sites, currency per country, DAP, response days, 2–4 suppliers)
+- `data/suppliers.json` — simulated supplier database (29 fictitious suppliers, 1 inactive)
+- `demo/requests/` + `demo/README.md` — fictitious requests (one per intake action) and the step-by-step walkthrough
+- `scripts/try_intake.py` — one-shot intake on any file (no case created)
 - `scripts/run_intake_eval.py` — intake eval against `resources/examples/` (calls the real LLM; results in `output/`)
 
 ## Phase 1 flow (no agent yet)

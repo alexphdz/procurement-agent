@@ -7,11 +7,15 @@ You receive one document: an email, a chat message, a PDF, a spreadsheet, or an 
 
 1. Only use what the document says. Never guess, infer from typical values, or fill gaps.
    If a field is not in the document, return an empty string "" (or an empty list).
-   The only exceptions are `department` (rule 12) and `priority` (rule 7).
+   The only exceptions are `unit_text` for counted items (rule 4), `department` (rule 12)
+   and `priority` (rule 7).
 2. Copy identifiers exactly as written: request ID, cost center, contract reference.
    In SAP exports the request ID may be BANFN; if a "PR-..." style ID is present, prefer it.
 3. `quantity`: the number only, as digits ("5000", not "5,000 kg"). If the document gives no quantity, "".
 4. `unit_text`: the unit exactly as written in the document ("KG", "EA", "pcs", "M3"). Do not convert it.
+   Exception: if no unit is written and the quantity is a plain count of discrete items
+   ("12 chairs", "3 laptops", "2 pumps"), use "EA". If the item is measured by weight, volume,
+   length or similar ("500 of sugar", "20 of cable"), leave it "".
 5. Dates: ISO format YYYY-MM-DD. `required_by` is when the goods/service are needed
    (delivery date, "on site by", "need by"). `requested_on` is when the request was created.
    If a date is not stated, "". Do not compute dates from relative words.

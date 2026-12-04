@@ -1,0 +1,12 @@
+From: maintenance@demo-manufacturing.example
+To: purchasing@demo-manufacturing.example
+Date: Fri, 04 Dec 2026 09:10:00 -0600
+Subject: PR-26-9002 - Centrifugal pump for line 3
+
+Team,
+
+We need 1 EA stainless steel centrifugal pump for Saltillo / Plant 01.
+Flow rate and head are TBD, engineering will confirm.
+Needed on site by 2026-12-22. Cost center MAI-310. Approved.
+
+Maintenance Coordinator

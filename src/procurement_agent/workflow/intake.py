@@ -1,0 +1,63 @@
+"""Intake step: inbound file → stored Case (state INTAKE_DONE) + audit event."""
+
+import re
+from pathlib import Path
+
+from procurement_agent.llm.client import LLM
+from procurement_agent.models import PurchaseRequest
+from procurement_agent.models.rfq import AuditEvent, Case, utc_now
+from procurement_agent.rules.next_action import decide_next_action
+from procurement_agent.store import CaseStore
+from procurement_agent.tools.intake import extract_purchase_request, parse_inbound_message
+
+
+class CaseExistsError(ValueError):
+    pass
+
+
+def intake_file(path: Path, llm: LLM, store: CaseStore, case_id: str | None = None) -> Case:
+    doc = parse_inbound_message(path)
+    request = extract_purchase_request(doc, llm)
+    decision = decide_next_action(request)
+
+    case_id = case_id or _case_id_for(request)
+    if store.exists(case_id):
+        raise CaseExistsError(
+            f"Case {case_id} already exists (duplicates/follow-ups are not handled yet). "
+            f"Delete it first with: procure delete {case_id}"
+        )
+    case = Case(
+        case_id=case_id,
+        created_at=utc_now(),
+        purchase_request=request,
+        decision=decision,
+    )
+    store.save(case)
+    store.append_audit(
+        AuditEvent(
+            case_id=case_id,
+            actor="system",
+            event="case_created",
+            details={
+                "file": str(path),
+                "action": decision.action.value,
+                "reasons": decision.reasons,
+            },
+        )
+    )
+    return case
+
+
+def delete_case(case_id: str, store: CaseStore, actor: str) -> None:
+    """Remove the case file. The audit log keeps its history (it is append-only)."""
+    store.load(case_id)  # raises CaseNotFoundError if unknown
+    store.delete(case_id)
+    store.append_audit(AuditEvent(case_id=case_id, actor=actor, event="case_deleted"))
+
+
+def _case_id_for(request: PurchaseRequest) -> str:
+    if request.request_id:
+        safe = re.sub(r"[^A-Za-z0-9._-]+", "-", request.request_id).strip("-.")
+        if safe:
+            return safe
+    return f"CASE-{utc_now():%Y%m%d-%H%M%S}"

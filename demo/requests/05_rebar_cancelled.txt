@@ -1,0 +1,12 @@
+From: engineering@demo-manufacturing.example
+To: compras@demo-manufacturing.example
+Date: Fri, 04 Dec 2026 09:40:00 -0600
+Subject: CANCELADA - PR-26-9005 varilla corrugada
+
+Compras,
+
+La solicitud PR-26-9005 (8000 KG de varilla corrugada ASTM A615 Grado 60, 12 mm,
+para Monterrey / Plant 02, requerida el 2026-12-30) queda CANCELADA.
+El proyecto se pospuso. Centro de costo ENG-500.
+
+Coordinador de Ingeniería

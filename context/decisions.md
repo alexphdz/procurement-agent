@@ -18,6 +18,7 @@
 - `quantity` and `required_by` are optional: if missing they are listed as missing, never invented.
 - `department`: if not stated, it may be derived from the signature/role or the sender (low risk, does not affect the action).
 - `priority`: URGENT only if the document marks it; otherwise NORMAL.
+- Unit: if none is written and the quantity counts discrete items ("12 chairs"), `EA`; measured goods without a unit stay missing.
 - Two levels of specification feedback:
   - `spec_gaps` (BLOCKING → CLARIFY): objective gaps only — something referenced but not attached, the requester says "TBD/not specified", or an empty spec field in a form.
   - `spec_suggestions` (NON-BLOCKING): the LLM's opinion on what a supplier will ask; shown to the buyer at RFQ review.

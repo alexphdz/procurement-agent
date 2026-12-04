@@ -1,6 +1,7 @@
 from datetime import date
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from procurement_agent.models.enums import (
     ApprovalStatus,
@@ -58,6 +59,14 @@ class PurchaseRequest(StrictModel):
     spec_gaps: list[str] = Field(default_factory=list)
     # LLM's advice on what a supplier may ask. NON-BLOCKING: shown to the buyer at RFQ review.
     spec_suggestions: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_computed_fields(cls, data: Any) -> Any:
+        """Serialized requests include `missing_fields`; it is always recomputed, never loaded."""
+        if isinstance(data, dict) and "missing_fields" in data:
+            data = {k: v for k, v in data.items() if k != "missing_fields"}
+        return data
 
     @computed_field
     @property

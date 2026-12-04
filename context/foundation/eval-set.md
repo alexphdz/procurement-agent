@@ -12,6 +12,7 @@
 |---|---|---|---|
 | 2026-12-04 | claude-haiku-5-5 | 73% | Baseline. spec_gaps too broad. |
 | 2026-12-04 | claude-haiku-5-5 | 97% | Objective gaps vs suggestions. Only miss: C008 ("applicable release documentation" read as a missing attachment). |
+| 2026-12-04 | claude-haiku-5-5 | 93% | Added EA for counted items. Misses: C008, C012 (artwork referenced, not attached). C012 flips between runs: run-to-run variance, not the change. |
 
 ## Current limitations (why 97% is optimistic)
 - 30 synthetic cases, almost all single-item, in English, with artificial phrases ("not provided").

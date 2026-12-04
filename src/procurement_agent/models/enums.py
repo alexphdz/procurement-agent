@@ -5,6 +5,7 @@ class Currency(StrEnum):
     USD = "USD"
     MXN = "MXN"
     EUR = "EUR"
+    CAD = "CAD"
 
 
 class Unit(StrEnum):
@@ -20,6 +21,27 @@ class Unit(StrEnum):
     TRIP = "TRIP"
     SAMPLE = "SAMPLE"
     PALLET_MONTH = "PALLET_MONTH"
+
+
+class SupplierCategory(StrEnum):
+    """Closed list of supplier categories. The agent picks one; code filters by it."""
+
+    METALS_STEEL = "metals_steel"
+    CONSTRUCTION_MATERIALS = "construction_materials"
+    FOOD_INGREDIENTS = "food_ingredients"
+    CHEMICALS = "chemicals"
+    PACKAGING = "packaging"
+    TEXTILES = "textiles"
+    INDUSTRIAL_MRO = "industrial_mro"
+    INDUSTRIAL_EQUIPMENT = "industrial_equipment"
+    ELECTRICAL_ELECTRONICS = "electrical_electronics"
+    IT_HARDWARE_SOFTWARE = "it_hardware_software"
+    LOGISTICS_SERVICES = "logistics_services"
+    FLEET_AUTOMOTIVE = "fleet_automotive"
+    TESTING_SERVICES = "testing_services"
+    MAINTENANCE_SERVICES = "maintenance_services"
+    OFFICE_FURNITURE = "office_furniture"
+    SAFETY_PPE = "safety_ppe"
 
 
 class IncotermRule(StrEnum):
