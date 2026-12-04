@@ -1,27 +1,27 @@
 # Roadmap (pre-MVP)
 
-Una fase activa a la vez. Cada fase es una feature en `specs/` con su spec, plan y tasks.
+One active phase at a time. Each phase is a feature in `specs/` with its spec, plan and tasks.
 
-| Fase | Objetivo | Entregable |
+| Phase | Goal | Deliverable |
 |---|---|---|
-| 0. Bases | Estructura, reglas, modelos Pydantic, datos simulados | Esqueleto Python, JSON de proveedores, ejemplos de solicitudes |
-| 1. Entrada | Email/mensaje/PDF → `PurchaseRequest` validada | Las solicitudes de ejemplo entran y salen estructuradas |
-| 2. RFQ | Buscar proveedores, redactar RFQ, aprobación, envío simulado | Primera puerta de aprobación funcionando |
-| 3. Cotizaciones | Webhook simulado, ingesta de cotizaciones validadas | Respuestas asociadas a RFQ + proveedor |
-| 4. Comparativo | Cálculo determinista + XLSX | Cuadro comparativo generado y notificado |
-| 5. Orden de compra | Selección humana, borrador PO, aprobación, envío simulado | Flujo completo de punta a punta |
+| 0. Foundations ✅ | Structure, rules, Pydantic models, simulated data | Python skeleton, supplier JSON, request examples |
+| 1. Intake ✅ | Email/message/PDF/XLSX/ERP JSON → validated `PurchaseRequest` + next action | Example requests come in and go out structured |
+| 2. RFQ | Search suppliers, draft RFQ, approval, simulated send | First approval gate working |
+| 3. Quotes | Simulated webhook, ingestion of validated quotes | Responses linked to RFQ + supplier |
+| 4. Comparison | Deterministic calculation + XLSX | Comparison table generated and notified |
+| 5. Purchase order | Human selection, PO draft, approval, simulated send | Complete end-to-end flow |
 
-## Ciclo por fase
-1. Spec (`spec.md`) → revisión del usuario
+## Cycle per phase
+1. Spec (`spec.md`) → user review
 2. Plan (`plan.md`)
-3. Tests primero (sobre todo puertas de aprobación y cálculos)
-4. Implementar
-5. Verificar (tests + prueba manual)
-6. Cerrar: actualizar `STATUS.md` y elegir la siguiente fase juntos
+3. Tests first (especially approval gates and calculations)
+4. Implement
+5. Verify (tests + manual check)
+6. Close: update `STATUS.md` and choose the next phase together
 
-## Backlog (fuera del pre-MVP por ahora)
-- **Follow-ups de solicitudes**: correcciones (ej. C002 cantidad 5000 → 6000) y duplicados (ej. C029 reenvío). Detectar por `request_id` y actualizar/ignorar.
-- **Preguntas al solicitante**: enviar las aclaraciones de `CLARIFY` y procesar la respuesta (hoy solo se genera la lista).
-- **Liberación contra contrato**: `contracts.json` simulado (proveedor, artículos, precio, vigencia, saldo); validar contrato y redactar la PO de liberación con aprobación. Hoy solo se marca `CONTRACT_RELEASE`.
-- **Specs obligatorias por categoría**: checklist determinista (ej. bomba → caudal, altura, material) para detectar faltas implícitas sin depender del LLM.
-- Conversión de moneda (FX), escalas de precio/MOQ, adjudicación por artículo, evidencia textual por campo.
+## Backlog (outside the pre-MVP for now)
+- **Request follow-ups**: corrections (e.g. C002 quantity 5000 → 6000) and duplicates (e.g. C029 resend). Detect by `request_id` and update/ignore.
+- **Questions to the requester**: send the `CLARIFY` questions and process the answer (today only the list is generated).
+- **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
+- **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
+- FX conversion, price breaks/MOQ, per-item award, per-field text evidence.

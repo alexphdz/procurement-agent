@@ -1,14 +1,15 @@
 # Constitution
 
-Principios invariantes del proyecto. Cambian casi nunca.
+Invariant principles of the project. They almost never change.
 
-1. Testing: ninguna feature es "done" sin criterios de aceptación verificables.
-2. Simplicidad: la solución más simple que cumple los criterios gana. Es un pre-MVP para probar el flujo; se robustece por fases.
-3. Aprobación primero: nada sale hacia un proveedor (RFQ, PO) sin aprobación humana explícita registrada. Lo ambiguo o ausente cuenta como DENEGADO. La verificación la hace el código, no el LLM.
-4. El humano decide: aprobar, rechazar y seleccionar proveedor son acciones exclusivas del humano (CLI/API). Nunca se exponen como tools del agente. Sin selección, el flujo queda en espera.
-5. El LLM interpreta y redacta; el código calcula, valida y autoriza. Ningún cálculo numérico (totales, conversiones, puntajes, ranking) lo hace el LLM.
-6. Todo lo que cruza la frontera LLM ↔ código pasa por un modelo Pydantic. Si no valida, no avanza (reintento o error visible); nunca se corrige en silencio.
-7. No inventar datos: si falta información crítica, el estado pasa a incompleto y se pregunta; el agente no rellena campos por su cuenta.
-8. Flujo como máquina de estados: cada solicitud tiene un estado explícito y el agente solo ve las tools válidas para ese estado.
-9. Trazabilidad: toda aprobación, rechazo, selección y envío queda registrado (quién, qué, cuándo).
-10. Se conservan los datos originales (`raw`) separados de los normalizados.
+1. Testing: no feature is "done" without verifiable acceptance criteria.
+2. Simplicity: the simplest solution that meets the criteria wins. This is a pre-MVP to test the flow; it is hardened phase by phase.
+3. Approval first: nothing goes out to a supplier (RFQ, PO) without an explicit, recorded human approval. Ambiguous or missing approval counts as DENIED. The check is done by code, not by the LLM.
+4. The human decides: approving, rejecting and selecting a supplier are human-only actions (CLI/API). They are never exposed as agent tools. Without a selection, the flow waits.
+5. The LLM interprets and drafts; code calculates, validates and authorizes. The LLM performs no numeric calculation (totals, conversions, scores, ranking).
+6. Everything crossing the LLM ↔ code boundary goes through a Pydantic model. If it does not validate, it does not move forward (retry or visible error); it is never silently corrected.
+7. Never invent data: if critical information is missing, the state becomes incomplete and the question is asked; the agent does not fill fields on its own.
+8. Flow as a state machine: each request has an explicit state and the agent only sees the tools valid for that state.
+9. Traceability: every approval, rejection, selection and send is recorded (who, what, when).
+10. Original data (`raw`) is kept separate from normalized data.
+11. Language: everything in the repository is in English (see `AGENTS.md` → Language).

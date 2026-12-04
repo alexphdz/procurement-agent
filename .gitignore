@@ -1,4 +1,4 @@
-# --- Planificación local (no va al repo) ---
+# --- Local planning (not committed) ---
 specs/
 STATUS.md
 .claude/
@@ -21,13 +21,13 @@ dist/
 .coverage
 htmlcov/
 
-# --- Salidas generadas por el agente ---
+# --- Agent outputs ---
 output/
 
-# --- SO / editores ---
+# --- OS / editors ---
 .DS_Store
 .idea/
 .vscode/
 
-# --- Ejemplos locales (no van al repo) ---
+# --- Local examples (not committed) ---
 resources/

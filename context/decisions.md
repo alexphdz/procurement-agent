@@ -1,57 +1,58 @@
-# Decisiones de dominio (vigentes)
+# Domain decisions (current)
 
-> Lo que está decidido para el pre-MVP. Cambiar algo aquí requiere confirmación del usuario.
+> What is decided for the pre-MVP. Changing anything here requires the user's confirmation.
 
-## Entradas
-- Canales a emular: email en texto plano, mensaje directo al agente, email con PDF adjunto, PDF suelto.
-- Extracción híbrida: el código obtiene el texto (parseo de email, `pdfplumber`) → el LLM lo convierte a un modelo Pydantic → el código valida con reglas de negocio.
-- Lo mismo aplica a las cotizaciones de proveedores.
+## Inputs
+- Channels to emulate: plain-text email, direct message to the agent, email with PDF attachment, standalone PDF.
+  Benchmark formats: txt, eml, pdf, xlsx, ERP json.
+- Hybrid extraction: code gets the text (email parsing, `pdfplumber`, `openpyxl`) → the LLM turns it into a Pydantic model → code validates with business rules.
+- The same applies to supplier quotes.
 
-## Datos simulados
-- Proveedores en JSON (BD real en versiones posteriores).
-- Envío de RFQ/PO y webhook de respuestas: simulados.
+## Simulated data
+- Suppliers in JSON (a real DB in later versions).
+- RFQ/PO sending and the quote-response webhook: simulated.
 
-## Solicitud interna (PurchaseRequest)
-- No trae moneda ni incoterm: se definen al armar la RFQ desde la config del comprador.
-- Campos: request_id, requested_on, department, requester, delivery_site, cost_center, approval_status, priority, business_reason, contract_reference, spec_gaps.
-- `quantity` y `required_by` opcionales: si faltan se listan como faltantes, nunca se inventan.
-- `department`: si no viene, se puede deducir de la firma/rol o del remitente (bajo riesgo, no afecta la acción).
-- `priority`: URGENT solo si el documento lo marca; si no, NORMAL.
-- Dos niveles de especificación:
-  - `spec_gaps` (BLOQUEA → CLARIFY): solo faltas objetivas — algo referido pero no adjunto, el solicitante dice "TBD/no especificado", o campo de spec vacío en un formulario.
-  - `spec_suggestions` (NO bloquea): opinión del LLM sobre qué preguntará el proveedor; se muestra al buyer al revisar la RFQ.
-- Siguiente acción decidida por código: CANCELLED → DO_NOT_SOURCE; faltantes/spec_gaps → CLARIFY; no aprobada → HOLD_FOR_APPROVAL; con contrato → CONTRACT_RELEASE; si no → RFQ.
+## Internal request (PurchaseRequest)
+- Carries no currency or incoterm: they are set when building the RFQ, from the buyer's config.
+- Fields: request_id, requested_on, department, requester, delivery_site, cost_center, approval_status, priority, business_reason, contract_reference, spec_gaps, spec_suggestions.
+- `quantity` and `required_by` are optional: if missing they are listed as missing, never invented.
+- `department`: if not stated, it may be derived from the signature/role or the sender (low risk, does not affect the action).
+- `priority`: URGENT only if the document marks it; otherwise NORMAL.
+- Two levels of specification feedback:
+  - `spec_gaps` (BLOCKING → CLARIFY): objective gaps only — something referenced but not attached, the requester says "TBD/not specified", or an empty spec field in a form.
+  - `spec_suggestions` (NON-BLOCKING): the LLM's opinion on what a supplier will ask; shown to the buyer at RFQ review.
+- Next action decided by code: CANCELLED → DO_NOT_SOURCE; missing fields/spec_gaps → CLARIFY; not approved → HOLD_FOR_APPROVAL; contract reference → CONTRACT_RELEASE; otherwise → RFQ.
 
-## Moneda
-- Una moneda base por RFQ (config del comprador).
-- Cotización en otra moneda → `no comparable: moneda`. Sin conversión FX por ahora.
+## Currency
+- One base currency per RFQ (buyer's config).
+- Quote in another currency → `not comparable: currency`. No FX conversion for now.
 
-## Artículos
-- Una solicitud puede tener varios artículos; se adjudican todos a un solo proveedor.
-- Artículo: descripción, cantidad, unidad (enum: EA, KG, L, M, M3, ROLL, KIT, BOX, LICENSE, TRIP, SAMPLE, PALLET_MONTH; no reconocida → faltante), especificaciones (texto), código interno opcional.
-- Proveedor que no cotiza todos los artículos → cotización `incompleta`.
+## Items
+- A request may have several items; all are awarded to a single supplier.
+- Item: description, quantity, unit (enum: EA, KG, L, M, M3, ROLL, KIT, BOX, LICENSE, TRIP, SAMPLE, PALLET_MONTH; unrecognized → missing), specifications (text), optional internal code.
+- Supplier that does not quote every item → quote marked `incomplete`.
 
 ## Incoterms
-- Dos campos: regla (enum, las 11 de Incoterms 2020: EXW, FCA, FAS, FOB, CFR, CIF, CPT, CIP, DAP, DPU, DDP) + lugar convenido (texto, obligatorio).
-- La RFQ define el incoterm deseado; la cotización declara el ofrecido.
-- Regla o lugar distinto al pedido → `no comparable: incoterm`. Sin ajuste de precio entre incoterms.
+- Two fields: rule (enum, the 11 Incoterms 2020 rules: EXW, FCA, FAS, FOB, CFR, CIF, CPT, CIP, DAP, DPU, DDP) + named place (text, required).
+- The RFQ sets the desired incoterm; the quote declares the offered one.
+- Different rule or place than requested → `not comparable: incoterm`. No price adjustment between incoterms.
 
-## Cotización (mínimo)
-- Precio por artículo + líneas de costo extra (flete, herramental, otro) que suman al total.
-- Plazo de entrega en días totales.
-- Vigencia (fecha); vencida → marcada.
-- Condiciones de pago en texto libre (no puntúan).
+## Quote (minimum)
+- Price per item + extra cost lines (freight, tooling, other) that add up to the total.
+- Lead time in total days.
+- Validity (date); expired → flagged.
+- Payment terms as free text (not scored).
 
-## Comparación
-- Cotizaciones no comparables aparecen en el cuadro con su motivo, fuera del ranking.
-- Parámetros: `min_quotes` (default 2) para empezar a comparar, `max_quotes` cierra la recepción, `response_deadline` cierra con lo que haya si se cumple el mínimo.
-- El comparativo se actualiza con cada cotización nueva; solo es FINAL al cerrar la recepción.
-- Criterios con peso configurable (precio, plazo, cumplimiento de spec); cálculo determinista.
-- Formato de salida: XLSX (CSV aceptable).
+## Comparison
+- Non-comparable quotes appear in the table with their reason, outside the ranking.
+- Parameters: `min_quotes` (default 2) to start comparing, `max_quotes` closes reception, `response_deadline` closes with whatever arrived if the minimum is met.
+- The comparison is updated with each new quote; it is FINAL only when reception closes.
+- Criteria with configurable weights (price, lead time, spec compliance); deterministic calculation.
+- Output format: XLSX (CSV acceptable).
 
-## Fuera de alcance (por ahora)
-Escalas de precio/MOQ, plazo producción vs tránsito, adjudicación por artículo a varios proveedores, conversión FX, evidencia textual por campo.
+## Out of scope (for now)
+Price breaks/MOQ, production vs transit lead time, per-item award to several suppliers, FX conversion, per-field text evidence.
 
-## Auditoría
-- Se guardan por separado la propuesta del agente y la versión aprobada/corregida por el humano
-  (base del ciclo de retroalimentación de evals; ver `context/foundation/eval-set.md`).
+## Audit
+- The agent's proposal and the human-approved/corrected version are stored separately
+  (basis of the eval feedback loop; see `context/foundation/eval-set.md`).

@@ -1,61 +1,61 @@
-# Arquitectura — mapa del código
+# Architecture — code map
 
-> Dónde vive cada cosa. Si agregas un archivo que no encaja aquí, actualiza este mapa.
+> Where everything lives. If you add a file that does not fit here, update this map.
 
-## Regla de oro
-Cada responsabilidad tiene UN solo lugar:
+## Golden rule
+Each responsibility has exactly ONE place:
 
-| Pregunta | Dónde |
+| Question | Where |
 |---|---|
-| ¿Qué forma tienen los datos? | `src/procurement_agent/models/` |
-| ¿Qué hace cada tool (la lógica real)? | `src/procurement_agent/tools/` |
-| ¿Cómo ve el agente cada tool (nombre, descripción, schema)? | `src/procurement_agent/tools/registry.py` (desde Fase 2) |
-| ¿Dónde se llama al LLM? | `src/procurement_agent/llm/client.py` — único archivo que importa `anthropic` |
-| ¿Qué le decimos al LLM? | `src/procurement_agent/llm/prompts/*.md` — prompts en texto, legibles |
-| ¿Qué decide el código sin LLM? | `src/procurement_agent/rules/` |
+| What shape does the data have? | `src/procurement_agent/models/` |
+| What does each tool do (the real logic)? | `src/procurement_agent/tools/` |
+| How does the agent see each tool (name, description, schema)? | `src/procurement_agent/tools/registry.py` (from Phase 2) |
+| Where is the LLM called? | `src/procurement_agent/llm/client.py` — the only file importing `anthropic` |
+| What do we tell the LLM? | `src/procurement_agent/llm/prompts/*.md` — readable text prompts |
+| What does code decide without the LLM? | `src/procurement_agent/rules/` |
 
-## Árbol
+## Tree
 
 ```
 src/procurement_agent/
-├── models/                 Contratos Pydantic (sin lógica)
+├── models/                 Pydantic contracts (no logic)
 │   ├── enums.py            Unit, Currency, IncotermRule, ApprovalStatus, Priority, NextAction
 │   ├── request.py          PurchaseRequest, LineItem, Incoterm
-│   ├── decision.py         ActionDecision (acción + motivos)
-│   ├── inbound.py          InboundDocument (archivo convertido a texto + metadatos)
-│   ├── extraction.py       ExtractedRequest: lo que devuelve el LLM (tolerante, "" = no viene)
+│   ├── decision.py         ActionDecision (action + reasons)
+│   ├── inbound.py          InboundDocument (file converted to text + metadata)
+│   ├── extraction.py       ExtractedRequest: what the LLM returns (tolerant, "" = not stated)
 │   └── supplier.py         Supplier
-├── tools/                  Las tools reales: funciones Python normales, mismo nombre que en tools.md
-│   ├── intake.py           parse_inbound_message, extract_purchase_request      (Fase 1)
-│   ├── suppliers.py        search_suppliers                                     (Fase 2)
-│   ├── rfq.py              draft_rfq, submit_rfq_for_approval, send_rfq         (Fase 2)
-│   └── registry.py         Nombre + descripción + schema de cada tool, por estado (Fase 2)
+├── tools/                  The real tools: plain Python functions, same names as in tools.md
+│   ├── intake.py           parse_inbound_message, extract_purchase_request      (Phase 1)
+│   ├── suppliers.py        search_suppliers                                     (Phase 2)
+│   ├── rfq.py              draft_rfq, submit_rfq_for_approval, send_rfq         (Phase 2)
+│   └── registry.py         Name + description + schema of each tool, per state  (Phase 2)
 ├── llm/
-│   ├── client.py           Llamada a Claude (messages.parse → Pydantic). Nadie más llama a la API.
+│   ├── client.py           Claude call (messages.parse → Pydantic). Nothing else calls the API.
 │   └── prompts/
 │       └── extract_purchase_request.md
-├── rules/                  Lógica determinista de negocio
-│   ├── next_action.py      decide_next_action (regla de 5 pasos)
-│   └── units.py            normalize_unit: alias escritos (pcs, kg, m³...) → Unit
-└── suppliers.py            Carga de data/suppliers.json (se moverá a tools/suppliers.py en Fase 2)
+├── rules/                  Deterministic business logic
+│   ├── next_action.py      decide_next_action (5-step rule)
+│   └── units.py            normalize_unit: written aliases (pcs, kg, m³...) → Unit
+└── suppliers.py            Loads data/suppliers.json (moves to tools/suppliers.py in Phase 2)
 ```
 
-## Fuera de `src/`
-- `scripts/run_intake_eval.py` — eval de intake contra `resources/examples/` (llama al LLM real; resultados en `output/`)
+## Outside `src/`
+- `scripts/run_intake_eval.py` — intake eval against `resources/examples/` (calls the real LLM; results in `output/`)
 
-## Flujo de la Fase 1 (sin agente todavía)
-En Fase 1 no hay un agente que *elija* tools: el código llama a las funciones en orden fijo.
-El LLM se usa en un solo punto (extracción).
+## Phase 1 flow (no agent yet)
+In Phase 1 there is no agent *choosing* tools: code calls the functions in a fixed order.
+The LLM is used at a single point (extraction).
 
 ```
-archivo ──► tools/intake.parse_inbound_message      (código)
-        ──► tools/intake.extract_purchase_request   (LLM vía llm/client.py + prompt .md, luego validación)
-        ──► rules/next_action.decide_next_action    (código)
-        ──► PurchaseRequest + NextAction
+file ──► tools/intake.parse_inbound_message      (code)
+     ──► tools/intake.extract_purchase_request   (LLM via llm/client.py + .md prompt, then validation)
+     ──► rules/next_action.decide_next_action    (code)
+     ──► PurchaseRequest + ActionDecision
 ```
 
-## Desde Fase 2: el agente
-- La máquina de estados decide qué tools están disponibles.
-- `tools/registry.py` expone esas tools al LLM (nombre, descripción, schema generado desde Pydantic).
-- Cuando el LLM pide una tool, el registry llama a la función real de `tools/`.
-- Las acciones humanas (aprobar, rechazar, seleccionar) NO están en el registry.
+## From Phase 2: the agent
+- The state machine decides which tools are available.
+- `tools/registry.py` exposes those tools to the LLM (name, description, schema generated from Pydantic).
+- When the LLM requests a tool, the registry calls the real function in `tools/`.
+- Human actions (approve, reject, select) are NOT in the registry.

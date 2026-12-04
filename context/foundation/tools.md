@@ -1,26 +1,26 @@
-# Tools del agente
+# Agent tools
 
-> Borrador acordado en la conversación inicial. Se detalla (schema de entrada/salida) en la fase que implementa cada tool.
-> Determinista = sin LLM. Las acciones humanas (aprobar, rechazar, seleccionar) NO son tools del agente.
+> Draft agreed in the initial conversation. Each tool's input/output schema is detailed in the phase that implements it.
+> Deterministic = no LLM. Human actions (approve, reject, select) are NOT agent tools.
 
-| Tool | Fase | Tipo | Qué hace |
+| Tool | Phase | Type | What it does |
 |---|---|---|---|
-| `parse_inbound_message(path)` | 1 ✅ | Determinista | txt/eml/pdf/xlsx/json → `InboundDocument` (`tools/intake.py`) |
-| `extract_purchase_request(doc, llm)` | 1 ✅ | LLM + validación | → `PurchaseRequest` (`tools/intake.py`) |
-| `search_suppliers(filters)` | 2 | Determinista | Filtra proveedores (categoría, ubicación, plazo) |
-| `draft_rfq(request_id, supplier_ids)` | 2 | LLM redacta / código estructura | Borrador de RFQ |
-| `submit_rfq_for_approval(rfq_id)` | 2 | Determinista | Cambia estado a espera de aprobación |
-| `send_rfq(rfq_id)` | 2 | Determinista | Falla si no hay aprobación válida |
-| `ingest_quote(payload)` | 3 | LLM + validación | → `Quote` asociada a RFQ + proveedor |
-| `get_quote_status(rfq_id)` | 3 | Determinista | Recibidas, mín/máx, plazo |
-| `compare_quotes(rfq_id)` | 4 | Determinista | Tabla + puntajes + no comparables |
-| `generate_comparison_report(rfq_id, format)` | 4 | Determinista | XLSX/CSV |
-| `draft_purchase_order(rfq_id, supplier_id)` | 5 | LLM redacta / código estructura | Requiere selección humana registrada |
-| `send_purchase_order(po_id)` | 5 | Determinista | Falla si no hay aprobación válida |
+| `parse_inbound_message(path)` | 1 ✅ | Deterministic | txt/eml/pdf/xlsx/json → `InboundDocument` (`tools/intake.py`) |
+| `extract_purchase_request(doc, llm)` | 1 ✅ | LLM + validation | → `PurchaseRequest` (`tools/intake.py`) |
+| `search_suppliers(filters)` | 2 | Deterministic | Filters suppliers (category, location, lead time) |
+| `draft_rfq(request_id, supplier_ids)` | 2 | LLM drafts / code structures | RFQ draft |
+| `submit_rfq_for_approval(rfq_id)` | 2 | Deterministic | Moves the RFQ to awaiting approval |
+| `send_rfq(rfq_id)` | 2 | Deterministic | Fails if there is no valid approval |
+| `ingest_quote(payload)` | 3 | LLM + validation | → `Quote` linked to RFQ + supplier |
+| `get_quote_status(rfq_id)` | 3 | Deterministic | Received count, min/max, deadline |
+| `compare_quotes(rfq_id)` | 4 | Deterministic | Table + scores + non-comparable quotes |
+| `generate_comparison_report(rfq_id, format)` | 4 | Deterministic | XLSX/CSV |
+| `draft_purchase_order(rfq_id, supplier_id)` | 5 | LLM drafts / code structures | Requires a recorded human selection |
+| `send_purchase_order(po_id)` | 5 | Deterministic | Fails if there is no valid approval |
 
-## Regla de visibilidad
-El agente solo recibe las tools válidas para el estado actual de la solicitud.
+## Visibility rule
+The agent only receives the tools valid for the request's current state.
 
-## Reglas deterministas (no son tools)
+## Deterministic rules (not tools)
 - `decide_next_action(request)` — `rules/next_action.py` ✅
 - `normalize_unit(raw)` — `rules/units.py` ✅

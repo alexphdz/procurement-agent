@@ -1,43 +1,49 @@
 # AGENTS.md
 
-> Entrada canónica para cualquier coding agent (Claude Code, Codex, etc.).
-> Mantenlo escaso y exacto. Escribe solo lo que el agente no puede inferir solo.
+> Canonical entry point for any coding agent (Claude Code, Codex, etc.).
+> Keep it short and exact. Only write what an agent cannot infer on its own.
 
-## Proyecto
-procurement-agent — agente de IA (pre-MVP) que asiste a un buyer de procurement:
-recibe solicitudes de compra, prepara RFQs, compara cotizaciones y redacta órdenes
-de compra, siempre con aprobación humana antes de enviar nada.
+## Project
+procurement-agent — AI agent (pre-MVP) that assists a procurement buyer: it receives
+purchase requests, prepares RFQs, compares quotes and drafts purchase orders, always
+with human approval before anything is sent.
 
-## Estado del proyecto
-Antes de cualquier tarea, lee STATUS.md para saber qué feature está
-activa y qué falta. Al completar una tarea (tests en verde), actualiza
-el checklist correspondiente en STATUS.md como parte del cierre — no
-como un paso aparte.
+## Language
+- **Everything in the repository is written in English**: code, comments, docstrings, prompts,
+  docs (`AGENTS.md`, `context/`, `specs/`, `STATUS.md`, `README.md`), commit messages, test names.
+- Only exceptions: conversation with the user (Spanish), and data/datasets whose content is
+  legitimately in another language (e.g. Spanish RFQs, supplier names, unit aliases like "pieza").
 
-## Comandos
+## Project status
+Before any task, read STATUS.md to know which feature is active and what is left.
+When a task is completed (tests green), update the matching checklist in STATUS.md
+as part of closing it, not as a separate step.
+
+## Commands
 - Install: `uv sync`
-- Build:   no aplica (Python)
-- Test:    `uv run pytest`   # debe pasar antes de cualquier commit
+- Build:   n/a (Python)
+- Test:    `uv run pytest`   # must pass before any commit
 - Lint:    `uv run ruff check .`
 
-## Estructura
-- `context/`  contexto durable (la base) — leer antes de cualquier task
-  - `constitution.md` reglas invariantes (aprobación primero, LLM no calcula, etc.)
-  - `decisions.md`    decisiones de dominio vigentes (moneda, artículos, incoterms, límites)
-  - `roadmap.md`      fases del pre-MVP
-  - `architecture.md` mapa del código: dónde están tools, llamadas al LLM, prompts, reglas
-  - `foundation/`     tools del agente y set de evaluación
-- `specs/`    spec por feature (contexto efímero)
-- `src/procurement_agent/` código (`models/` = contratos Pydantic)
-- `data/`     datos simulados (proveedores)
-- `resources/examples/` benchmark de solicitudes (alimentar al agente SOLO `inputs/`; `evaluation/` es la respuesta esperada)
-- `tests/`    verificación determinística (los sensores)
-- `STATUS.md` dónde estamos parados ahora mismo
+## Structure
+- `context/`  durable context (the foundation) — read before any task
+  - `constitution.md` invariant rules (approval first, the LLM does not calculate, etc.)
+  - `decisions.md`    current domain decisions (currency, items, incoterms, limits)
+  - `roadmap.md`      pre-MVP phases and backlog
+  - `architecture.md` code map: where tools, LLM calls, prompts and rules live
+  - `foundation/`     agent tools and eval set
+- `specs/`    one spec per feature (ephemeral context)
+- `src/procurement_agent/` code (`models/` = Pydantic contracts)
+- `data/`     simulated data (suppliers)
+- `scripts/`  eval scripts
+- `resources/examples/` request benchmark (feed the agent ONLY `inputs/`; `evaluation/` is the answer key)
+- `tests/`    deterministic verification (the sensors)
+- `STATUS.md` where we stand right now
 
-## Convenciones
-Ver `context/conventions.md`.
+## Conventions
+See `context/conventions.md`.
 
 ## Boundaries
-- Siempre: correr tests antes de commit; respetar la spec activa; actualizar STATUS.md al cerrar una tarea; respetar `context/constitution.md`
-- Preguntar primero: cambios de schema, nuevas dependencias, cambios de arquitectura, cambios en `context/decisions.md`
-- Nunca: commitear secrets; editar archivos generados a mano; modificar config de CI; exponer acciones de aprobación/selección como tools del agente
+- Always: run tests before committing; follow the active spec; update STATUS.md when closing a task; respect `context/constitution.md`; write in English
+- Ask first: schema changes, new dependencies, architecture changes, changes to `context/decisions.md`
+- Never: commit secrets; hand-edit generated files; modify CI config; expose approval/selection actions as agent tools

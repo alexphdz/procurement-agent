@@ -1,1 +1,1 @@
-Lee `AGENTS.md` en la raíz. Es la fuente de verdad de este proyecto.
+Read `AGENTS.md` at the repository root. It is the source of truth for this project.
