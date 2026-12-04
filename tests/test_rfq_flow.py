@@ -258,13 +258,3 @@ def test_cannot_send_twice(store, config):
     send_rfq(case, store)
     with pytest.raises(RfqError):
         send_rfq(case, store)
-
-
-def test_manual_drafting_records_the_real_actor(store, config):
-    case = start_rfq_drafting(_case(), store, config)
-    search_suppliers_for_case(case, PPE, store, config, today=TODAY, actor="Alexis (manual)")
-    draft_rfq(case, PPE_MX, "Hi", store, config, today=TODAY, actor="Alexis (manual)")
-    submit_rfq_for_approval(case, store, actor="Alexis (manual)")
-    actors = [e.actor for e in store.read_audit(case.case_id)[1:]]
-    assert actors == ["Alexis (manual)"] * 3
-    assert case.current_rfq.author == "Alexis (manual)"

@@ -88,3 +88,15 @@ def test_delete_case_removes_file_but_keeps_audit(tmp_path, request_file):
     delete_case("PR-1", store, actor="tester")
     assert not store.exists("PR-1")
     assert [e.event for e in store.read_audit("PR-1")] == ["case_created", "case_deleted"]
+
+
+def test_replace_overwrites_the_existing_case(tmp_path, request_file):
+    store = CaseStore(tmp_path)
+    intake_file(request_file, FakeLLM(_extracted()), store)
+    intake_file(request_file, FakeLLM(_extracted(department="Maintenance")), store, replace=True)
+    assert store.load("PR-1").purchase_request.department == "Maintenance"
+    assert [e.event for e in store.read_audit("PR-1")] == [
+        "case_created",
+        "case_deleted",
+        "case_created",
+    ]

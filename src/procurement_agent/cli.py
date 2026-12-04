@@ -141,37 +141,6 @@ def cmd_suppliers(args: argparse.Namespace) -> None:
         print(f"\nExcluded (lead time misses the date): {', '.join(result.excluded_by_lead_time)}")
 
 
-def cmd_draft_rfq(args: argparse.Namespace) -> None:
-    """Manual stand-in for the agent until task 6: same tools, same validations."""
-    from datetime import date
-
-    from procurement_agent.config import load_buyer_config
-    from procurement_agent.models import SupplierCategory
-    from procurement_agent.workflow.rfq import manual_draft
-
-    if not (args.category and args.suppliers):
-        sys.exit(
-            "The agent arrives in Phase 2 task 6. For now draft manually:\n"
-            "  procure draft-rfq <case_id> --category CATEGORY --suppliers ID ID [--body TEXT]"
-        )
-    store = _store()
-    case = store.load(args.case_id)
-    result = manual_draft(
-        case,
-        SupplierCategory(args.category),
-        args.suppliers,
-        args.body,
-        actor=f"{args.by} (manual)",
-        store=store,
-        config=load_buyer_config(),
-        today=date.today(),
-    )
-    print("search_suppliers →", ", ".join(s.id for s in result.suppliers) or "(none)")
-    print("draft_rfq        → ok")
-    print("submit           → RFQ_PENDING_APPROVAL\n")
-    _print_case(case)
-
-
 def cmd_edit(args: argparse.Namespace) -> None:
     from procurement_agent.workflow.approvals import edit_rfq
 
@@ -253,14 +222,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("case_id")
     p.add_argument("--category", help="Supplier category (omit to list the categories)")
     p.set_defaults(func=cmd_suppliers)
-
-    p = sub.add_parser("draft-rfq", help="Draft the RFQ (manual stand-in for the agent for now)")
-    p.add_argument("case_id")
-    p.add_argument("--category", help="Supplier category to search")
-    p.add_argument("--suppliers", nargs="+", help="Supplier IDs to invite (from the search)")
-    p.add_argument("--body", default="Please send us your best quotation for the items below.")
-    p.add_argument("--by", default="cli-user", help="Your name (recorded as the drafter)")
-    p.set_defaults(func=cmd_draft_rfq)
 
     p = sub.add_parser("edit", help="Human edit of a pending RFQ (keeps the agent's version)")
     p.add_argument("case_id")

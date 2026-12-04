@@ -40,11 +40,10 @@ src/procurement_agent/
 │   ├── next_action.py      decide_next_action (5-step rule)
 │   └── units.py            normalize_unit: written aliases (pcs, kg, m³...) → Unit
 ├── workflow/               Orchestration steps called by the CLI (code decides the order)
-│   ├── intake.py           intake_file → Case (INTAKE_DONE) + audit; delete_case
+│   ├── intake.py           intake_file (+ replace, on_step progress) → Case + audit; delete_case
 │   ├── approvals.py        HUMAN ONLY: edit_rfq, approve_rfq, reject_rfq (never agent tools)
-│   ├── rfq.py              manual_draft: a human acting as the agent until task 6
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
-├── cli.py                  `procure` CLI: parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, send, outbox, audit, delete (+ one command per new step)
+├── cli.py                  `procure` CLI: parse, intake, list, show, suppliers, edit, approve, reject, send, outbox, audit, delete (+ one command per new step)
 ├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
 └── config.py               BuyerConfig: loads config/buyer.json (sites → country, currency, incoterm, limits)
 ```
@@ -52,7 +51,7 @@ src/procurement_agent/
 ## Outside `src/`
 - `config/buyer.json` — buyer settings (company sites, currency per country, DAP, response days, 2–4 suppliers)
 - `data/suppliers.json` — simulated supplier database (29 fictitious suppliers, 1 inactive)
-- `sandbox/` — local Streamlit UI to watch the flow step by step (`SPEC.md`, `app.py`); no business logic, calls the same functions as the CLI
+- `sandbox/` — local Streamlit UI to WATCH the agent (observation only, `SPEC.md`, `app.py`); no business logic
 - `demo/requests/` + `demo/README.md` — fictitious requests (one per intake action) and the step-by-step walkthrough
 - `scripts/try_intake.py` — one-shot intake on any file (no case created)
 - `scripts/run_intake_eval.py` — intake eval against `resources/examples/` (calls the real LLM; results in `output/`)

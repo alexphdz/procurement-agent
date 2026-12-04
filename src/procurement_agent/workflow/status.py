@@ -5,7 +5,7 @@ from procurement_agent.models.rfq import Case, CaseState
 
 # What the user can do next, per state (and per intake action for INTAKE_DONE).
 NEXT_STEP_BY_ACTION = {
-    NextAction.RFQ: "procure draft-rfq {id} --category ... --suppliers ...",
+    NextAction.RFQ: "The agent will draft the RFQ (Phase 2, in progress).",
     NextAction.CLARIFY: "Ask the requester for the items listed above (sending is in the backlog).",
     NextAction.HOLD_FOR_APPROVAL: "Wait for internal approval of the request; nothing to send.",
     NextAction.CONTRACT_RELEASE: "Release against the contract (backlog); no RFQ needed.",

@@ -55,6 +55,7 @@ def _case(**overrides) -> Case:
 
 # --- Rfq content hash -------------------------------------------------------------------------
 
+
 def test_content_hash_is_stable():
     assert _rfq().content_hash() == _rfq().content_hash()
 
@@ -78,6 +79,7 @@ def test_author_is_not_part_of_the_content():
 
 # --- Case ----------------------------------------------------------------------------------------
 
+
 def test_new_case_starts_after_intake_without_rfq():
     case = _case()
     assert case.state == CaseState.INTAKE_DONE
@@ -92,6 +94,7 @@ def test_current_rfq_is_the_latest_version():
 
 
 # --- Store ---------------------------------------------------------------------------------------
+
 
 def test_case_round_trip(tmp_path):
     store = CaseStore(tmp_path)

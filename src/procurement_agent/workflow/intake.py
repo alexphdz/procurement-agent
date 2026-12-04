@@ -1,6 +1,7 @@
 """Intake step: inbound file → stored Case (state INTAKE_DONE) + audit event."""
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from procurement_agent.llm.client import LLM
@@ -20,14 +21,30 @@ class CaseExistsError(ValueError):
         )
 
 
-def intake_file(path: Path, llm: LLM, store: CaseStore, case_id: str | None = None) -> Case:
+def intake_file(
+    path: Path,
+    llm: LLM,
+    store: CaseStore,
+    case_id: str | None = None,
+    replace: bool = False,
+    on_step: Callable[[str], None] = lambda step: None,
+) -> Case:
+    """Parse → extract → decide → store a new case. `replace=True` overwrites an existing case
+    with the same ID (used by the sandbox to re-run a request from scratch).
+    `on_step` reports progress ("parse", "extract", "decide", "store") to a UI."""
+    on_step("parse")
     doc = parse_inbound_message(path)
+    on_step("extract")
     request = extract_purchase_request(doc, llm)
+    on_step("decide")
     decision = decide_next_action(request)
+    on_step("store")
 
     case_id = case_id or _case_id_for(request)
     if store.exists(case_id):
-        raise CaseExistsError(case_id)
+        if not replace:
+            raise CaseExistsError(case_id)
+        delete_case(case_id, store, actor="system")
     case = Case(
         case_id=case_id,
         created_at=utc_now(),

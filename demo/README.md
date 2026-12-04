@@ -25,21 +25,4 @@ uv run procure audit PR-26-9001                         # 8. audit trail
 uv run procure delete PR-26-9001                        # 9. delete to try again
 ```
 
-## RFQ and approval (Phase 2)
-
-Until the agent exists (task 6) you draft the RFQ yourself with the same tools and checks:
-
-```bash
-uv run procure draft-rfq PR-26-9001 --category safety_ppe --suppliers SUP-026 SUP-029 --by Alexis
-uv run procure send PR-26-9001                          # refused: not approved yet
-uv run procure edit PR-26-9001 --by Alexis --body "New text"   # optional; keeps the first version
-uv run procure approve PR-26-9001 --by Alexis           # or: reject --by Alexis --comment "..."
-uv run procure send PR-26-9001                          # writes runtime/outbox/RFQ-PR-26-9001/
-uv run procure outbox PR-26-9001                        # what each supplier received
-uv run procure audit PR-26-9001                         # full trail with content hashes
-```
-
-New commands are added as each Phase 2 task is built (`draft-rfq`, `edit`, `approve`, `reject`, `send`).
-Runtime data lives in `runtime/` (git-ignored); set `PROCURE_RUNTIME_DIR` to use another folder.
-
-Prefer a visual view? `uv run streamlit run sandbox/app.py` shows the same cases stage by stage.
+Prefer a visual view? `uv run streamlit run sandbox/app.py`: pick a request, press ▶ Run agent and watch each stage.

@@ -43,7 +43,6 @@ def search_suppliers_for_case(
     store: CaseStore,
     config: BuyerConfig,
     today: date,
-    actor: str = "agent",
 ) -> SupplierSearchResult:
     """Agent tool `search_suppliers`. Country and date come from the case, not the LLM."""
     require_state(case, CaseState.RFQ_DRAFTING)
@@ -52,7 +51,9 @@ def search_suppliers_for_case(
     result = search_suppliers(category, country, request.required_by, today)
     found = [s.id for s in result.suppliers]
     case.searched_supplier_ids = sorted(set(case.searched_supplier_ids) | set(found))
-    save_with_audit(case, store, actor, "suppliers_searched", category=category.value, found=found)
+    save_with_audit(
+        case, store, "agent", "suppliers_searched", category=category.value, found=found
+    )
     return result
 
 
@@ -63,7 +64,6 @@ def draft_rfq(
     store: CaseStore,
     config: BuyerConfig,
     today: date,
-    actor: str = "agent",
 ) -> Rfq:
     """Agent tool `draft_rfq`. Builds the RFQ from the request + config. Re-drafting replaces it."""
     require_state(case, CaseState.RFQ_DRAFTING)
@@ -85,22 +85,22 @@ def draft_rfq(
         currency=config.currency_by_country[country],
         response_deadline=today + timedelta(days=config.rfq_response_days),
         message_body=message_body,
-        author=actor,
+        author="agent",
     )
     case.rfq_versions = [rfq]  # while drafting, only the agent's latest draft counts
     save_with_audit(
-        case, store, actor, "rfq_drafted", supplier_ids=supplier_ids, hash=rfq.content_hash()
+        case, store, "agent", "rfq_drafted", supplier_ids=supplier_ids, hash=rfq.content_hash()
     )
     return rfq
 
 
-def submit_rfq_for_approval(case: Case, store: CaseStore, actor: str = "agent") -> Case:
+def submit_rfq_for_approval(case: Case, store: CaseStore) -> Case:
     """Agent tool `submit_rfq_for_approval`. RFQ_DRAFTING → RFQ_PENDING_APPROVAL."""
     require_state(case, CaseState.RFQ_DRAFTING)
     if case.current_rfq is None:
         raise RfqError("Nothing to submit: call draft_rfq first")
     case.state = CaseState.RFQ_PENDING_APPROVAL
-    save_with_audit(case, store, actor, "rfq_submitted", hash=case.current_rfq.content_hash())
+    save_with_audit(case, store, "agent", "rfq_submitted", hash=case.current_rfq.content_hash())
     return case
 
 
