@@ -35,8 +35,9 @@ Streamlit (dev dependency). Run: `uv run streamlit run sandbox/app.py`. Code: `s
 | 6. RFQ draft | The message as a supplier receives it, invited suppliers, hash | `Rfq` versions |
 | 7. Human approval | ⏸ waiting: name + Approve and send / Reject; then the record | `ApprovalRecord` |
 | 8. Sent | One message per supplier (simulated outbox) | — |
+| 9. Quotes received | After approval the simulated suppliers reply automatically (live); per supplier: email, what the LLM read (prices, unit price), terms, flags | quote JSON + simulator facts (ground truth) |
 
-Added when the agent can do them: quotes, comparison, PO.
+Added when the agent can do them: comparison, PO.
 
 ## Acceptance criteria (EARS)
 - WHEN the user presses Run THE SANDBOX SHALL run the agent and show its progress and every stage it performed.

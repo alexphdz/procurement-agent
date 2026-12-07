@@ -15,6 +15,8 @@ from procurement_agent.config import load_buyer_config
 from procurement_agent.llm.client import MODEL, ClaudeLLM
 from procurement_agent.models import NextAction
 from procurement_agent.models.rfq import Case, CaseState
+from procurement_agent.rules.reception import quote_status
+from procurement_agent.simulation.suppliers import load_facts, simulate_replies
 from procurement_agent.store import DEFAULT_RUNTIME_DIR, CaseNotFoundError, CaseStore
 from procurement_agent.tools.rfq import RfqError, render_rfq_message
 from procurement_agent.tools.suppliers import load_suppliers
@@ -34,6 +36,12 @@ ACTION_COLORS = {
     "CLARIFY": "orange",
     "DO_NOT_SOURCE": "gray",
 }
+SENT_STATES = (
+    CaseState.RFQ_SENT,
+    CaseState.RECEIVING_QUOTES,
+    CaseState.QUOTES_CLOSED,
+    CaseState.QUOTES_INSUFFICIENT,
+)
 # Plain-language meaning of each audit event.
 AUDIT_EVENTS = {
     "case_created": "Request received, read and decided (case created).",
@@ -48,6 +56,10 @@ AUDIT_EVENTS = {
     "rfq_approved": "The buyer approved the RFQ.",
     "rfq_rejected": "The buyer rejected the RFQ.",
     "rfq_sent": "The system sent the approved RFQ to the suppliers.",
+    "quote_received": "A supplier reply arrived, was matched to this RFQ and read.",
+    "quote_rejected": "A message could not be matched to an RFQ/invited supplier.",
+    "reception_closed": "Quote reception closed: ready to compare.",
+    "reception_insufficient": "Deadline passed with too few valid quotes.",
 }
 STEP_LABELS = {
     "parse": "Reading the document",
@@ -235,15 +247,12 @@ def case_view(case: Case) -> None:
         render_agent(case)
         if case.current_rfq:
             render_rfq(case)
-        if case.state in (
-            CaseState.RFQ_PENDING_APPROVAL,
-            CaseState.RFQ_APPROVED,
-            CaseState.RFQ_REJECTED,
-            CaseState.RFQ_SENT,
-        ):
+        if case.state not in (CaseState.INTAKE_DONE, CaseState.RFQ_DRAFTING):
             render_approval(case)
-        if case.state == CaseState.RFQ_SENT:
+        if case.state in SENT_STATES:
             render_sent(case)
+        if case.state in SENT_STATES:
+            render_quotes(case)
     with st.expander("Audit trail (raw)"):
         for event in get_store().read_audit(case.case_id):
             meaning = AUDIT_EVENTS.get(event.event, "")
@@ -319,6 +328,27 @@ def decide(action, case_id: str, name: str, *extra) -> None:
         action(store.load(case_id), name, store, *extra)
     except RfqError as error:
         st.session_state.flash = f"Refused: {error}"
+        return
+    if action is approve_and_send:
+        st.session_state.simulate = case_id  # the outside world answers on the next run
+
+
+def run_supplier_simulation(case_id: str) -> None:
+    """Simulated suppliers (outside world) answer through the real webhook, live."""
+    names = {s.id: s.name for s in load_suppliers()}
+    with st.status("Suppliers are replying (simulated)...", expanded=True) as status:
+
+        def show(reply) -> None:
+            who = names[reply.facts.supplier_id]
+            if reply.receipt is None:
+                st.write(f"• {who}: no reply")
+            else:
+                flags = ", ".join(i.flag for i in reply.receipt.quote.issues) or "no issues"
+                st.write(f"• {who}: quote received and read by {MODEL} ({flags})")
+
+        simulate_replies(case_id, get_llm(), get_store(), load_buyer_config(), on_reply=show)
+        state = get_store().load(case_id).state
+        status.update(label=f"Reception: {state}", state="complete", expanded=False)
 
 
 def render_sent(case: Case) -> None:
@@ -327,6 +357,70 @@ def render_sent(case: Case) -> None:
     for path in sorted(folder.glob("*.txt")):
         with box.expander(path.name):
             st.code(path.read_text(encoding="utf-8"), language=None)
+
+
+def render_quotes(case: Case) -> None:
+    box = stage("9. Quotes received (suppliers simulated)", key="quotes")
+    rfq = case.current_rfq
+    if not case.quotes and case.state == CaseState.RFQ_SENT:
+        box.caption("Waiting for supplier replies.")
+        return
+    latest = max((q.received_at for q in case.quotes), default=None)
+    if latest:
+        status = quote_status(case, load_buyer_config(), latest)
+        box.markdown(
+            f"**Reception: {case.state}** · received {status.received}/{status.invited} · "
+            f"valid {status.valid} (minimum {status.min_quotes}) · deadline {status.deadline}"
+        )
+    elif case.state == CaseState.QUOTES_INSUFFICIENT:
+        box.markdown(f"**Reception: {case.state}** · no supplier replied before the deadline")
+    names = {s.id: s.name for s in load_suppliers()}
+    facts = {f.supplier_id: f for f in load_facts(case.case_id, get_store())}
+    quotes = {q.supplier_id: q for q in case.current_quotes()}
+    for supplier_id in rfq.supplier_ids:
+        quote = quotes.get(supplier_id)
+        if quote is None:
+            box.markdown(f"**{names[supplier_id]}** — :gray[no reply]")
+            continue
+        flags = " ".join(f":orange[{i.flag}]" for i in quote.issues) or ":green[no issues]"
+        with box.expander(f"{names[supplier_id]} · {quote.status} · {flags}"):
+            st.markdown("**📨 Email received**")
+            st.code(f"Subject: {quote.payload.subject}\n\n{quote.payload.body}", language=None)
+            st.markdown(f"**Read by {MODEL}**")
+            st.dataframe(
+                [
+                    {
+                        "RFQ item": rfq.items[i.rfq_item - 1].description,
+                        "Price as written": i.price,
+                        "Covers units": i.price_per_quantity,
+                        "Unit": i.unit or "(not stated)",
+                        "Unit price": i.unit_price,
+                    }
+                    for i in quote.items
+                ],
+                hide_index=True,
+                width="stretch",
+            )
+            incoterm = (
+                f"{quote.incoterm.rule} {quote.incoterm.named_place}" if quote.incoterm else "—"
+            )
+            st.markdown(
+                f"Currency **{quote.currency or quote.currency_raw or '—'}** · {incoterm} · "
+                f"lead time **{quote.lead_time_days} d** · valid until {quote.valid_until} · "
+                f"payment: {quote.payment_terms or '—'}"
+            )
+            for cost in quote.cost_lines:
+                st.markdown(f"+ {cost.kind}: {cost.amount} ({cost.description})")
+            for issue in quote.issues:
+                st.warning(f"{issue.flag}: {issue.detail}")
+            if quote.error:
+                st.error(f"Extraction failed: {quote.error}")
+            if st.toggle("Raw quote", key=f"raw-quote-{supplier_id}"):
+                st.json(quote.model_dump(mode="json"))
+            if supplier_id in facts and st.toggle(
+                "Simulator facts (ground truth)", key=f"facts-{supplier_id}"
+            ):
+                st.json(facts[supplier_id].model_dump(mode="json"))
 
 
 # --- Main -------------------------------------------------------------------------------------
@@ -343,6 +437,9 @@ if isinstance(choice, Path):
             st.caption(f"{choice.suffix} file: its text appears in stage 2 after the run.")
 if st.sidebar.button("▶ Run agent", type="primary", disabled=choice is None, width="stretch"):
     run(choice)
+
+if st.session_state.get("simulate"):
+    run_supplier_simulation(st.session_state.pop("simulate"))
 
 flash = st.session_state.pop("flash", None)
 if flash:

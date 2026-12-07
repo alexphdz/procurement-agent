@@ -43,7 +43,8 @@ src/procurement_agent/
 │   └── prompts/
 │       ├── extract_purchase_request.md
 │       ├── rfq_agent.md
-│       └── extract_quote.md
+│       ├── extract_quote.md
+│       └── simulate_supplier_reply.md   (simulation only)
 ├── rules/                  Deterministic business logic
 │   ├── next_action.py      decide_next_action (5-step rule)
 │   ├── quote_flags.py      flag_quote: incomplete, currency/incoterm/unit mismatch, expired, late
@@ -56,8 +57,10 @@ src/procurement_agent/
 │   ├── quotes.py           receive_quote_webhook (match → extract → flag → store → close), close_reception_if_due
 │   ├── pipeline.py         run_pipeline (intake → agent → approval gate), approve_and_send
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
-├── cli.py                  `procure` CLI: run, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
+├── cli.py                  `procure` CLI: run, simulate-replies, quotes, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
 ├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
+├── simulation/             THE OUTSIDE WORLD, not the agent (sandbox, CLI, evals)
+│   └── suppliers.py        choose_facts (code, seeded, quirks) → write_reply (LLM text) → simulate_replies
 └── config.py               BuyerConfig: loads config/buyer.json (sites → country, currency, incoterm, limits)
 ```
 
@@ -94,3 +97,12 @@ run_pipeline(file)
   other than `RFQ_DRAFTING` the agent gets no tools.
 - Human actions and sending are NOT in the registry: the agent cannot call them.
 - Every tool call (input, output, error) is saved in `Case.agent_trajectory`.
+
+## Phase 3 flow: quotes
+```
+send_rfq ──► (simulated suppliers: facts by code, email by LLM) ──► receive_quote_webhook(payload)
+   match_quote (RFQ id + invited sender; else rejected → audit "unmatched")
+   extract_quote (LLM reads the reply; code normalizes; raw message kept)
+   flag_quote (incomplete, currency/incoterm/unit mismatch, expired, late)
+   quote_status → RECEIVING_QUOTES | QUOTES_CLOSED | QUOTES_INSUFFICIENT
+```

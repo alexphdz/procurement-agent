@@ -13,9 +13,44 @@ from procurement_agent.store import CaseStore
 APP = str(Path(__file__).resolve().parents[1] / "sandbox" / "app.py")
 
 
+class FakeLLM:
+    """Stands in for Claude in the sandbox tests: no API calls."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def extract(self, system_prompt, user_text, output_model):
+        from procurement_agent.models.quote_extraction import ExtractedQuote, ExtractedQuotedItem
+        from procurement_agent.simulation.suppliers import SimulatedEmail
+
+        if output_model is SimulatedEmail:
+            return SimulatedEmail(
+                subject="RE: Request for Quotation RFQ-PR-26-9001", body="Guantes $250 por caja."
+            )
+        return ExtractedQuote(
+            items=[
+                ExtractedQuotedItem(
+                    rfq_item=1, quantity="", unit_text="caja", price="250", price_per_quantity=""
+                )
+            ],
+            currency="MXN",
+            incoterm_rule="DAP",
+            incoterm_place="Monterrey / Plant 02",
+            lead_time_days="5",
+            valid_until="",
+            payment_terms="30 días",
+            cost_lines=[],
+            notes="",
+        )
+
+
 @pytest.fixture
 def runtime(tmp_path, monkeypatch):
+    import streamlit as st
+
     monkeypatch.setenv("PROCURE_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr("procurement_agent.llm.client.ClaudeLLM", FakeLLM)
+    st.cache_resource.clear()
     return CaseStore(tmp_path)
 
 
@@ -101,5 +136,11 @@ def test_approve_without_name_is_refused_then_approve_sends(runtime):
     assert any("Refused" in e.value for e in app.error)
 
     app.text_input(key="approver").input("Alexis").run()
-    next(b for b in app.button if b.label.startswith("✅")).click().run()
-    assert runtime.load("PR-26-9001").state == "RFQ_SENT"
+    app = next(b for b in app.button if b.label.startswith("✅")).click().run()
+    assert not app.exception
+    # approval → sent → simulated suppliers reply through the webhook → reception closes
+    case = runtime.load("PR-26-9001")
+    assert case.state == "QUOTES_CLOSED" and len(case.quotes) == 2
+    app = app.run()
+    text = " ".join(m.value for m in app.markdown)
+    assert "9. Quotes received" in text

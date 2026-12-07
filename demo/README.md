@@ -17,6 +17,8 @@ One request per possible intake action. Content is in Spanish or English on purp
 uv run procure run demo/requests/01_gloves_rfq.txt --replace   # whole automatic flow, stops at approval
 uv run procure approve PR-26-9001 --by Alexis           # your approval → the system sends it
 uv run procure outbox PR-26-9001                        # what each supplier received
+uv run procure simulate-replies PR-26-9001 --seed 1     # simulated suppliers answer (change seed for other replies)
+uv run procure quotes PR-26-9001                        # quotes as read by the LLM, flags, reception state
 
 # or stage by stage:
 uv run procure parse demo/requests/01_gloves_rfq.txt    # 1. text the LLM will see (no LLM call)

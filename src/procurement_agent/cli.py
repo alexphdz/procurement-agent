@@ -200,6 +200,61 @@ def cmd_draft_rfq(args: argparse.Namespace) -> None:
     _print_case(case)
 
 
+def cmd_simulate_replies(args: argparse.Namespace) -> None:
+    """The simulated suppliers answer a sent RFQ through the real webhook."""
+    from procurement_agent.config import load_buyer_config
+    from procurement_agent.llm.client import ClaudeLLM
+    from procurement_agent.simulation.suppliers import simulate_replies
+
+    def show(reply) -> None:
+        f = reply.facts
+        outcome = "no reply" if reply.receipt is None else reply.receipt.quote.status
+        print(f"  {f.supplier_id}  quirk={f.quirk:<15} {f.received_at:%Y-%m-%d %H:%M}  {outcome}")
+
+    print("Simulated suppliers replying:")
+    simulate_replies(
+        args.case_id, ClaudeLLM(), _store(), load_buyer_config(), seed=args.seed, on_reply=show
+    )
+    print()
+    cmd_quotes(args)
+
+
+def cmd_quotes(args: argparse.Namespace) -> None:
+    from procurement_agent.config import load_buyer_config
+    from procurement_agent.rules.reception import quote_status
+
+    case = _store().load(args.case_id)
+    rfq = case.current_rfq
+    if rfq is None or not case.quotes:
+        print("No quotes yet.")
+        return
+    latest = max(q.received_at for q in case.quotes)
+    status = quote_status(case, load_buyer_config(), latest)
+    print(
+        f"State: {case.state}   received {status.received}/{status.invited}, "
+        f"valid {status.valid}, min {status.min_quotes}, deadline {status.deadline}\n"
+    )
+    for quote in case.current_quotes():
+        print(f"== {quote.supplier_id}  {quote.status}  received {quote.received_at:%Y-%m-%d}")
+        for item in quote.items:
+            desc = rfq.items[item.rfq_item - 1].description
+            unit_price = f"{item.unit_price:.2f}" if item.unit_price is not None else "?"
+            print(
+                f"   item {item.rfq_item} {desc}: {item.price} per {item.price_per_quantity:g} "
+                f"{item.unit or '(unit not stated)'} → unit price {unit_price}"
+            )
+        incoterm = f"{quote.incoterm.rule} {quote.incoterm.named_place}" if quote.incoterm else "-"
+        print(
+            f"   currency {quote.currency or quote.currency_raw or '-'} | {incoterm} | "
+            f"lead {quote.lead_time_days} d | valid until {quote.valid_until} | "
+            f"{quote.payment_terms}"
+        )
+        for cost in quote.cost_lines:
+            print(f"   + {cost.kind} {cost.amount} ({cost.description})")
+        for issue in quote.issues:
+            print(f"   ! {issue.flag}: {issue.detail}")
+
+
 def cmd_edit(args: argparse.Namespace) -> None:
     from procurement_agent.workflow.approvals import edit_rfq
 
@@ -306,6 +361,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--by", required=True, help="Your name (required)")
     p.add_argument("--comment")
     p.set_defaults(func=cmd_reject)
+
+    p = sub.add_parser("simulate-replies", help="Simulated suppliers answer a sent RFQ")
+    p.add_argument("case_id")
+    p.add_argument("--seed", type=int, default=0, help="Change it to get different replies")
+    p.set_defaults(func=cmd_simulate_replies)
+
+    p = sub.add_parser("quotes", help="Show the quotes received for a case")
+    p.add_argument("case_id")
+    p.set_defaults(func=cmd_quotes)
 
     p = sub.add_parser("outbox", help="Show the messages sent for a case")
     p.add_argument("case_id")
