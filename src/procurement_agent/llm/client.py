@@ -1,5 +1,6 @@
 """The ONLY module that calls the Claude API. Everything else receives an LLM via injection."""
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
@@ -8,12 +9,36 @@ import anthropic
 from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
 
-# Change here to upgrade the model (e.g. "claude-opus-5-5").
-MODEL = "claude-haiku-5-5"
-MAX_TOKENS = 16000
+# Model settings come from the environment (.env), never from code. See .env.example.
+ENV_MODEL = "PROCURE_LLM_MODEL"
+ENV_MAX_TOKENS = "PROCURE_LLM_MAX_TOKENS"
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 
 T = TypeVar("T", bound=BaseModel)
+
+
+class LLMConfigError(RuntimeError):
+    """A required model setting is missing or invalid in the environment."""
+
+
+def model_name() -> str:
+    """The Claude model to use, from PROCURE_LLM_MODEL (e.g. claude-haiku-5-5)."""
+    load_dotenv()
+    value = os.environ.get(ENV_MODEL, "").strip()
+    if not value:
+        raise LLMConfigError(f"{ENV_MODEL} is not set: add it to .env (see .env.example)")
+    return value
+
+
+def max_tokens() -> int:
+    """Max output tokens per call, from PROCURE_LLM_MAX_TOKENS (a positive integer)."""
+    load_dotenv()
+    raw = os.environ.get(ENV_MAX_TOKENS, "").strip()
+    if not raw.isdigit() or int(raw) <= 0:
+        raise LLMConfigError(
+            f"{ENV_MAX_TOKENS} must be a positive integer, got {raw!r}: set it in .env"
+        )
+    return int(raw)
 
 
 class LLMOutputError(RuntimeError):
@@ -54,17 +79,18 @@ def load_prompt(name: str) -> str:
 
 
 class ClaudeLLM:
-    def __init__(self, model: str = MODEL):
-        load_dotenv()  # reads ANTHROPIC_API_KEY from .env
+    def __init__(self, model: str | None = None, max_output_tokens: int | None = None):
+        load_dotenv()  # reads ANTHROPIC_API_KEY and the model settings from .env
         self.client = anthropic.Anthropic()
-        self.model = model
+        self.model = model or model_name()
+        self.max_tokens = max_output_tokens or max_tokens()
 
     def extract(self, system_prompt: str, user_text: str, output_model: type[T]) -> T:
         """One structured-output call: the response is validated against `output_model`."""
         try:
             response = self.client.messages.parse(
                 model=self.model,
-                max_tokens=MAX_TOKENS,
+                max_tokens=self.max_tokens,
                 system=system_prompt,
                 messages=[{"role": "user", "content": user_text}],
                 output_format=output_model,
@@ -82,7 +108,7 @@ class ClaudeLLM:
         """One request with tools. The caller runs the tools and loops."""
         response = self.client.messages.create(
             model=self.model,
-            max_tokens=MAX_TOKENS,
+            max_tokens=self.max_tokens,
             system=system_prompt,
             messages=messages,
             tools=tools,

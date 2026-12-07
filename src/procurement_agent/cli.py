@@ -80,10 +80,10 @@ def cmd_parse(args: argparse.Namespace) -> None:
 
 
 def cmd_intake(args: argparse.Namespace) -> None:
-    from procurement_agent.llm.client import MODEL, ClaudeLLM
+    from procurement_agent.llm.client import ClaudeLLM, model_name
     from procurement_agent.workflow.intake import intake_file
 
-    print(f"Parsing {args.file} and extracting with {MODEL}...\n")
+    print(f"Parsing {args.file} and extracting with {model_name()}...\n")
     case = intake_file(Path(args.file), ClaudeLLM(), _store(), case_id=args.case_id)
     _print_case(case)
 
@@ -159,10 +159,10 @@ def cmd_run(args: argparse.Namespace) -> None:
     from datetime import date
 
     from procurement_agent.config import load_buyer_config
-    from procurement_agent.llm.client import MODEL, ClaudeLLM
+    from procurement_agent.llm.client import ClaudeLLM, model_name
     from procurement_agent.workflow.pipeline import run_pipeline
 
-    print(f"Running the agent ({MODEL}) on {args.file}...")
+    print(f"Running the agent ({model_name()}) on {args.file}...")
     result = run_pipeline(
         Path(args.file),
         ClaudeLLM(),

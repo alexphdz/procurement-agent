@@ -7,7 +7,7 @@ Supported: .txt .eml .pdf .xlsx .json
 import sys
 from pathlib import Path
 
-from procurement_agent.llm.client import MODEL, ClaudeLLM
+from procurement_agent.llm.client import ClaudeLLM, model_name
 from procurement_agent.rules.next_action import decide_next_action
 from procurement_agent.tools.intake import extract_purchase_request, parse_inbound_message
 
@@ -20,7 +20,7 @@ def main(paths: list[str]) -> None:
         doc = parse_inbound_message(Path(path))
         request = extract_purchase_request(doc, llm)
         decision = decide_next_action(request)
-        print(f"\n=== {path}  (model: {MODEL})")
+        print(f"\n=== {path}  (model: {model_name()})")
         print(request.model_dump_json(indent=2, exclude_none=True))
         print(f"\nNEXT ACTION: {decision.action}")
         for reason in decision.reasons:

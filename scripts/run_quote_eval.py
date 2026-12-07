@@ -14,7 +14,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from procurement_agent.config import load_buyer_config
-from procurement_agent.llm.client import MODEL, ClaudeLLM
+from procurement_agent.llm.client import ClaudeLLM, model_name
 from procurement_agent.models import Incoterm, LineItem
 from procurement_agent.models.rfq import Rfq
 from procurement_agent.rules.quote_flags import flag_quote
@@ -143,14 +143,14 @@ def main() -> None:
             quirks = [single[(index * args.per_rfq + k) % len(single)] for k in range(args.per_rfq)]
         jobs += [(rfq, supplier, quirk) for quirk in quirks]
 
-    print(f"Running {len(jobs)} simulated replies with {MODEL}...")
+    print(f"Running {len(jobs)} simulated replies with {model_name()}...")
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         results = list(pool.map(lambda job: run_one(job, llm, config), jobs))
 
     n = len(results)
     keys = list(results[0]["checks"])
     summary = {
-        "model": MODEL,
+        "model": model_name(),
         "replies": n,
         "all_ok": sum(r["all_ok"] for r in results) / n,
         "per_check": {k: sum(r["checks"][k] for r in results) / n for k in keys},
@@ -164,7 +164,7 @@ def main() -> None:
     out = OUTPUT_DIR / f"quote_eval_{datetime.now():%Y%m%d_%H%M%S}.json"
     out.write_text(json.dumps({"summary": summary, "results": results}, indent=2, default=str))
 
-    print(f"\nModel: {MODEL} | replies: {n} | fully correct: {summary['all_ok']:.0%}")
+    print(f"\nModel: {model_name()} | replies: {n} | fully correct: {summary['all_ok']:.0%}")
     for key, rate in summary["per_check"].items():
         print(f"  {key:16} {rate:.0%}")
     print("Fully correct per quirk:")

@@ -10,7 +10,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from procurement_agent.llm.client import MODEL, ClaudeLLM
+from procurement_agent.llm.client import ClaudeLLM, model_name
 from procurement_agent.models import NextAction, PurchaseRequest
 from procurement_agent.rules.next_action import decide_next_action
 from procurement_agent.rules.units import normalize_unit
@@ -127,7 +127,7 @@ def run_case(case: dict, llm: ClaudeLLM) -> dict:
 def summarize(results: list[dict]) -> dict:
     scored = [r for r in results if "error" not in r]
     summary = {
-        "model": MODEL,
+        "model": model_name(),
         "cases": len(results),
         "errors": [r["case_id"] for r in results if "error" in r],
         "action_accuracy": sum(r["action"]["match"] for r in scored) / len(results),

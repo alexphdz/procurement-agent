@@ -12,7 +12,7 @@ from pathlib import Path
 import streamlit as st
 
 from procurement_agent.config import load_buyer_config
-from procurement_agent.llm.client import MODEL, ClaudeLLM
+from procurement_agent.llm.client import ClaudeLLM, model_name
 from procurement_agent.models import NextAction
 from procurement_agent.models.rfq import Case, CaseState
 from procurement_agent.rules.reception import quote_status
@@ -70,7 +70,7 @@ AUDIT_EVENTS = {
 }
 STEP_LABELS = {
     "parse": "Reading the document",
-    "extract": f"Extracting the request with {MODEL}",
+    "extract": f"Extracting the request with {model_name()}",
     "decide": "Deciding the next action",
     "store": "Saving the case",
     "agent": "RFQ agent working (searching suppliers, drafting, submitting)",
@@ -196,7 +196,9 @@ def render_parsed(case: Case) -> None:
 
 def render_extracted(case: Case) -> None:
     request = case.purchase_request
-    box = stage(f"3. Extracted by {MODEL}", raw=request.model_dump(mode="json"), key="extracted")
+    box = stage(
+        f"3. Extracted by {model_name()}", raw=request.model_dump(mode="json"), key="extracted"
+    )
     left, right = box.columns(2)
     left.markdown(
         f"**Request ID:** {request.request_id or '—'}  \n"
@@ -355,7 +357,7 @@ def run_supplier_simulation(case_id: str) -> None:
                 st.write(f"• {who}: no reply")
             else:
                 flags = ", ".join(i.flag for i in reply.receipt.quote.issues) or "no issues"
-                st.write(f"• {who}: quote received and read by {MODEL} ({flags})")
+                st.write(f"• {who}: quote received and read by {model_name()} ({flags})")
 
         simulate_replies(case_id, get_llm(), get_store(), load_buyer_config(), on_reply=show)
         state = get_store().load(case_id).state
@@ -397,7 +399,7 @@ def render_quotes(case: Case) -> None:
         with box.expander(f"{names[supplier_id]} · {quote.status} · {flags}"):
             st.markdown("**📨 Email received**")
             st.code(f"Subject: {quote.payload.subject}\n\n{quote.payload.body}", language=None)
-            st.markdown(f"**Read by {MODEL}**")
+            st.markdown(f"**Read by {model_name()}**")
             st.dataframe(
                 [
                     {
@@ -504,7 +506,9 @@ def render_comparison(case: Case) -> None:
 
 st.set_page_config(page_title="Procurement sandbox", page_icon="📦", layout="wide")
 st.sidebar.title("Procurement sandbox")
-st.sidebar.caption(f"Watch the agent work. Model: `{MODEL}`. Re-running a request replaces it.")
+st.sidebar.caption(
+    f"Watch the agent work. Model: `{model_name()}`. Re-running a request replaces it."
+)
 choice = pick_request()
 if isinstance(choice, Path):
     with st.sidebar.expander("Preview"):

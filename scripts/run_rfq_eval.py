@@ -13,7 +13,7 @@ from pathlib import Path
 
 from procurement_agent.agent.rfq_agent import AgentError, run_rfq_agent
 from procurement_agent.config import load_buyer_config
-from procurement_agent.llm.client import MODEL, ClaudeLLM
+from procurement_agent.llm.client import ClaudeLLM, model_name
 from procurement_agent.models import ActionDecision, NextAction, PurchaseRequest
 from procurement_agent.models.rfq import Case, CaseState
 from procurement_agent.rules.units import normalize_unit
@@ -146,7 +146,7 @@ def main() -> None:
     n = len(results)
     rate = lambda key: sum(bool(r[key]) for r in results.values()) / n  # noqa: E731
     summary = {
-        "model": MODEL,
+        "model": model_name(),
         "cases": n,
         "completed": rate("completed"),
         "category_ok": rate("category_ok"),
@@ -161,7 +161,7 @@ def main() -> None:
     out = OUTPUT_DIR / f"rfq_eval_{datetime.now():%Y%m%d_%H%M%S}.json"
     out.write_text(json.dumps({"summary": summary, "results": results}, indent=2, default=str))
 
-    print(f"\nModel: {MODEL} | cases: {n}")
+    print(f"\nModel: {model_name()} | cases: {n}")
     for key in (
         "completed",
         "category_ok",

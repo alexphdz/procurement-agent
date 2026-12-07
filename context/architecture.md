@@ -41,6 +41,7 @@ src/procurement_agent/
 │   └── rfq_agent.py        run_rfq_agent: hand-written tool-use loop (state-gated, trajectory saved)
 ├── llm/
 │   ├── client.py           Claude calls: extract (messages.parse) and run_turn (tool use). Only API caller.
+│   │                       Model and max tokens from env: PROCURE_LLM_MODEL, PROCURE_LLM_MAX_TOKENS.
 │   └── prompts/
 │       ├── extract_purchase_request.md
 │       ├── rfq_agent.md
