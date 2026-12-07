@@ -8,7 +8,7 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 | 1. Intake ✅ | Email/message/PDF/XLSX/ERP JSON → validated `PurchaseRequest` + next action | Example requests come in and go out structured |
 | 2. RFQ ✅ | Autonomous agent: search suppliers, draft RFQ; human approval; simulated send | First approval gate working |
 | 3. Quotes ✅ | Webhook (in-process), matching, LLM extraction, flags, reception closing; simulated suppliers | Responses linked to RFQ + supplier |
-| 4. Comparison | Deterministic calculation + XLSX | Comparison table generated and notified |
+| 4. Comparison ✅ | Deterministic comparison, ranking, reports in configured formats (XLSX/DOCX/PDF), notice | Comparison table generated and notified |
 | 5. Purchase order | Human selection, PO draft, approval, simulated send | Complete end-to-end flow |
 
 ## Cycle per phase

@@ -37,7 +37,9 @@ Streamlit (dev dependency). Run: `uv run streamlit run sandbox/app.py`. Code: `s
 | 8. Sent | One message per supplier (simulated outbox) | — |
 | 9. Quotes received | After approval the simulated suppliers reply automatically (live); per supplier: email, what the LLM read (prices, unit price), terms, flags | quote JSON + simulator facts (ground truth) |
 
-Added when the agent can do them: comparison, PO.
+| 10. Comparison | Notice banner; ranking (total, lead time, on time, scores, warnings); not comparable with reasons; summary; one download button per report | `Comparison` |
+
+Added when the agent can do them: supplier selection and PO.
 
 ## Acceptance criteria (EARS)
 - WHEN the user presses Run THE SANDBOX SHALL run the agent and show its progress and every stage it performed.

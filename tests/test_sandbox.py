@@ -140,7 +140,9 @@ def test_approve_without_name_is_refused_then_approve_sends(runtime):
     assert not app.exception
     # approval → sent → simulated suppliers reply through the webhook → reception closes
     case = runtime.load("PR-26-9001")
-    assert case.state == "QUOTES_CLOSED" and len(case.quotes) == 2
+    assert case.state == "COMPARISON_READY" and len(case.quotes) == 2
     app = app.run()
     text = " ".join(m.value for m in app.markdown)
     assert "9. Quotes received" in text
+    assert "10. Comparison (FINAL" in text
+    assert any(b.label.startswith("⬇") for b in app.get("download_button"))

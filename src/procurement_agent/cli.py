@@ -255,6 +255,31 @@ def cmd_quotes(args: argparse.Namespace) -> None:
             print(f"   ! {issue.flag}: {issue.detail}")
 
 
+def cmd_compare(args: argparse.Namespace) -> None:
+    case = _store().load(args.case_id)
+    comparison = case.comparison
+    if comparison is None:
+        print("No comparison yet (it starts with the first valid quote).")
+        return
+    print(
+        f"Comparison {comparison.status} · totals in {comparison.currency} · "
+        f"weights {comparison.weights}\n"
+    )
+    print(f"{'RANK':<5} {'SUPPLIER':<38} {'TOTAL':>12} {'LEAD':>5} {'ON TIME':>8} {'SCORE':>6}")
+    for row in comparison.ranked:
+        print(
+            f"{row.rank:<5} {row.supplier_name:<38} {row.total:>12,.2f} "
+            f"{row.lead_time_days if row.lead_time_days is not None else '-':>5} "
+            f"{str(row.on_time):>8} {row.score:>6.3f}"
+        )
+    for row in comparison.not_comparable:
+        reasons = "; ".join(f"{i.flag}: {i.detail}" for i in row.reasons)
+        print(f"  ✗ {row.supplier_name}: {reasons}")
+    print(f"\n{comparison.summary}")
+    for file in comparison.report_files:
+        print(f"Report: {file}")
+
+
 def cmd_edit(args: argparse.Namespace) -> None:
     from procurement_agent.workflow.approvals import edit_rfq
 
@@ -370,6 +395,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("quotes", help="Show the quotes received for a case")
     p.add_argument("case_id")
     p.set_defaults(func=cmd_quotes)
+
+    p = sub.add_parser("compare", help="Show the quote comparison and its report files")
+    p.add_argument("case_id")
+    p.set_defaults(func=cmd_compare)
 
     p = sub.add_parser("outbox", help="Show the messages sent for a case")
     p.add_argument("case_id")

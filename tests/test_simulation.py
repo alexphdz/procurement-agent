@@ -154,7 +154,7 @@ def test_simulate_replies_delivers_through_the_webhook_and_closes(store, sent_ca
     case = store.load("PR-26-9001")
     assert len(replies) == 2 and all(r.receipt for r in replies)
     assert len(case.quotes) == 2
-    assert case.state == CaseState.QUOTES_CLOSED
+    assert case.state == CaseState.COMPARISON_READY
     assert llm.calls.count("SimulatedEmail") == 2
 
 
@@ -166,7 +166,9 @@ def test_no_reply_and_deadline_make_reception_insufficient(store, sent_case):
         load_buyer_config(),
         quirks={"SUP-026": Quirk.NONE, "SUP-029": Quirk.NO_REPLY},
     )
-    assert store.load("PR-26-9001").state == CaseState.QUOTES_INSUFFICIENT
+    case = store.load("PR-26-9001")
+    assert case.state == CaseState.COMPARISON_READY  # one valid quote is still compared
+    assert "minimum" in case.comparison.summary
 
 
 def test_facts_are_saved_outside_the_case_for_the_sandbox_and_eval(store, sent_case):

@@ -227,8 +227,9 @@ def test_all_invited_replied_closes_reception(store, sent_case):
     _receive(store, _payload(), _extracted())
     receipt = _receive(store, _payload(sender=SUP_029), _extracted())
     assert receipt.reception.outcome == "CLOSED"
-    assert store.load("PR-26-9001").state == CaseState.QUOTES_CLOSED
-    assert store.read_audit("PR-26-9001")[-1].event == "reception_closed"
+    assert store.load("PR-26-9001").state == CaseState.COMPARISON_READY  # closed → compared
+    events = [e.event for e in store.read_audit("PR-26-9001")]
+    assert events[-2:] == ["reception_closed", "comparison_ready"]
 
 
 def test_rejected_message_is_logged_and_attached_to_nothing(store, sent_case):
@@ -252,7 +253,9 @@ def test_deadline_with_too_few_quotes_is_insufficient(store, sent_case):
     case = close_reception_if_due(
         "PR-26-9001", store, load_buyer_config(), now=datetime(2026, 12, 10, tzinfo=UTC)
     )
-    assert case.state == CaseState.QUOTES_INSUFFICIENT
+    # below the minimum, but the one valid quote is still compared (the summary says so)
+    assert case.state == CaseState.COMPARISON_READY
+    assert "minimum" in case.comparison.summary
 
 
 def test_deadline_not_reached_keeps_reception_open(store, sent_case):

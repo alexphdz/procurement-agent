@@ -19,6 +19,7 @@ uv run procure approve PR-26-9001 --by Alexis           # your approval → the 
 uv run procure outbox PR-26-9001                        # what each supplier received
 uv run procure simulate-replies PR-26-9001 --seed 1     # simulated suppliers answer (change seed for other replies)
 uv run procure quotes PR-26-9001                        # quotes as read by the LLM, flags, reception state
+uv run procure compare PR-26-9001                       # ranking, not comparable, report files
 
 # or stage by stage:
 uv run procure parse demo/requests/01_gloves_rfq.txt    # 1. text the LLM will see (no LLM call)

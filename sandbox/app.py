@@ -41,7 +41,13 @@ SENT_STATES = (
     CaseState.RECEIVING_QUOTES,
     CaseState.QUOTES_CLOSED,
     CaseState.QUOTES_INSUFFICIENT,
+    CaseState.COMPARISON_READY,
 )
+MIME = {
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pdf": "application/pdf",
+}
 # Plain-language meaning of each audit event.
 AUDIT_EVENTS = {
     "case_created": "Request received, read and decided (case created).",
@@ -60,6 +66,7 @@ AUDIT_EVENTS = {
     "quote_rejected": "A message could not be matched to an RFQ/invited supplier.",
     "reception_closed": "Quote reception closed: ready to compare.",
     "reception_insufficient": "Deadline passed with too few valid quotes.",
+    "comparison_ready": "Final comparison computed, reports written, buyer notified.",
 }
 STEP_LABELS = {
     "parse": "Reading the document",
@@ -237,6 +244,8 @@ def render_decision(case: Case) -> None:
 
 def case_view(case: Case) -> None:
     st.header(f"Case {case.case_id}")
+    if case.notifications:
+        st.success(f"🔔 {case.notifications[-1].message}")
     render_received(case)
     render_parsed(case)
     render_extracted(case)
@@ -253,6 +262,8 @@ def case_view(case: Case) -> None:
             render_sent(case)
         if case.state in SENT_STATES:
             render_quotes(case)
+        if case.comparison is not None:
+            render_comparison(case)
     with st.expander("Audit trail (raw)"):
         for event in get_store().read_audit(case.case_id):
             meaning = AUDIT_EVENTS.get(event.event, "")
@@ -421,6 +432,72 @@ def render_quotes(case: Case) -> None:
                 "Simulator facts (ground truth)", key=f"facts-{supplier_id}"
             ):
                 st.json(facts[supplier_id].model_dump(mode="json"))
+
+
+def render_comparison(case: Case) -> None:
+    comparison = case.comparison
+    box = stage(
+        f"10. Comparison ({comparison.status}, computed by code)",
+        raw=comparison.model_dump(mode="json"),
+        key="comparison",
+    )
+    weights = comparison.weights
+    box.caption(
+        f"Score = price {weights['price']:.0%} (lowest total / total) + lead time "
+        f"{weights['lead_time']:.0%} (shortest / lead). Totals in {comparison.currency}, with "
+        "RFQ quantities and extra costs. The ranking is a recommendation: the buyer chooses."
+    )
+    box.info(comparison.summary)
+    if comparison.ranked:
+        box.markdown("**Ranking**")
+        box.dataframe(
+            [
+                {
+                    "Rank": r.rank,
+                    "Supplier": r.supplier_name,
+                    "Total": r.total,
+                    "Extra costs": r.extra_costs,
+                    "Lead time (days)": r.lead_time_days,
+                    "On time": r.on_time,
+                    "Price score": r.price_score,
+                    "Lead score": r.lead_score,
+                    "Score": r.score,
+                    "Warnings": ", ".join(w.flag for w in r.warnings),
+                }
+                for r in comparison.ranked
+            ],
+            hide_index=True,
+            width="stretch",
+        )
+    if comparison.not_comparable:
+        box.markdown("**Not comparable** (shown, outside the ranking)")
+        box.dataframe(
+            [
+                {
+                    "Supplier": r.supplier_name,
+                    "Total as quoted": r.total,
+                    "Currency": r.currency,
+                    "Reasons": "; ".join(f"{i.flag}: {i.detail}" for i in r.reasons),
+                }
+                for r in comparison.not_comparable
+            ],
+            hide_index=True,
+            width="stretch",
+        )
+    if not comparison.report_files:
+        box.caption("Reports are written when the comparison is FINAL.")
+    columns = box.columns(max(1, len(comparison.report_files)))
+    for column, file in zip(columns, comparison.report_files, strict=False):
+        path = Path(file)
+        if path.exists():
+            extension = path.suffix.lstrip(".").lower()
+            column.download_button(
+                f"⬇ {extension.upper()}",
+                data=path.read_bytes(),
+                file_name=path.name,
+                mime=MIME.get(extension, "application/octet-stream"),
+                key=f"download-{extension}",
+            )
 
 
 # --- Main -------------------------------------------------------------------------------------

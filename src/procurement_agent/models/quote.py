@@ -38,6 +38,7 @@ class QuoteFlag(StrEnum):
     UNIT_MISMATCH = "UNIT_MISMATCH"
     EXPIRED = "EXPIRED"
     LATE = "LATE"
+    EXTRACTION_FAILED = "EXTRACTION_FAILED"  # the reply could not be read (comparison reason)
 
 
 class QuoteIssue(StrictModel):

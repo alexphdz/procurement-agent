@@ -6,8 +6,11 @@ from datetime import datetime
 
 from procurement_agent.config import BuyerConfig
 from procurement_agent.llm.client import LLM
-from procurement_agent.models.quote import Quote, WebhookPayload
+from procurement_agent.models.comparison import ComparisonStatus, Notification
+from procurement_agent.models.quote import Quote, QuoteStatus, WebhookPayload
 from procurement_agent.models.rfq import AuditEvent, Case, CaseState
+from procurement_agent.reports.comparison_report import write_comparison_reports
+from procurement_agent.rules.comparison import compare_quotes
 from procurement_agent.rules.quote_flags import flag_quote
 from procurement_agent.rules.reception import ReceptionOutcome, ReceptionStatus, quote_status
 from procurement_agent.store import CaseStore
@@ -59,6 +62,8 @@ def receive_quote_webhook(
     quote.issues = flag_quote(quote, rfq)
     case.quotes.append(quote)
     case.state = CaseState.RECEIVING_QUOTES
+    now = now or payload.received_at
+    case.comparison = compare_quotes(case, config, now, ComparisonStatus.DRAFT)
     save_with_audit(
         case,
         store,
@@ -69,7 +74,7 @@ def receive_quote_webhook(
         status=quote.status,
         flags=[issue.flag for issue in quote.issues],
     )
-    reception = _close_if_due(case, store, config, now or payload.received_at)
+    reception = _close_if_due(case, store, config, now)
     return QuoteReceipt(case=case, quote=quote, reception=reception)
 
 
@@ -90,4 +95,40 @@ def _close_if_due(
     if reception.outcome in CLOSING_STATE:
         case.state, event = CLOSING_STATE[reception.outcome]
         save_with_audit(case, store, "system", event, **reception.model_dump(mode="json"))
+        _finalize_comparison(case, store, config, now, reception)
     return reception
+
+
+def _finalize_comparison(
+    case: Case, store: CaseStore, config: BuyerConfig, now: datetime, reception: ReceptionStatus
+) -> None:
+    """Reception closed: FINAL comparison → report files → buyer notice → COMPARISON_READY.
+    With no valid quote there is nothing to compare: the case stays QUOTES_INSUFFICIENT."""
+    if not any(q.status == QuoteStatus.VALID for q in case.current_quotes()):
+        case.comparison = None
+        store.save(case)
+        return
+    comparison = compare_quotes(case, config, now, ComparisonStatus.FINAL)
+    if reception.outcome == ReceptionOutcome.INSUFFICIENT:
+        comparison.summary = (
+            f"Only {reception.valid} valid quote(s), below the minimum of "
+            f"{reception.min_quotes}. {comparison.summary}"
+        )
+    folder = store.root / "reports" / case.case_id
+    files = write_comparison_reports(comparison, case, config, folder)
+    comparison.report_files = [str(path) for path in files]
+    case.comparison = comparison
+    case.notifications.append(
+        Notification(
+            at=now, kind="comparison_ready", message=f"Comparison ready: {comparison.summary}"
+        )
+    )
+    case.state = CaseState.COMPARISON_READY
+    save_with_audit(
+        case,
+        store,
+        "system",
+        "comparison_ready",
+        summary=comparison.summary,
+        files=comparison.report_files,
+    )

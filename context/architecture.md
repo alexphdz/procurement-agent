@@ -23,6 +23,7 @@ src/procurement_agent/
 │   ├── request.py          PurchaseRequest, LineItem, Incoterm
 │   ├── decision.py         ActionDecision (action + reasons)
 │   ├── inbound.py          InboundDocument (file converted to text + metadata)
+│   ├── comparison.py       Comparison, ComparisonRow, ReportFormat, Notification
 │   ├── quote_extraction.py ExtractedQuote: what the LLM returns from a supplier reply
 │   ├── quote.py            WebhookPayload, Quote, QuotedItem (unit_price), CostLine, QuoteFlag/QuoteIssue
 │   ├── rfq.py              Case (+ quotes, current_quotes), CaseState, Rfq (+ content_hash), ApprovalRecord, AuditEvent
@@ -47,6 +48,7 @@ src/procurement_agent/
 │       └── simulate_supplier_reply.md   (simulation only)
 ├── rules/                  Deterministic business logic
 │   ├── next_action.py      decide_next_action (5-step rule)
+│   ├── comparison.py       compare_quotes: comparable, totals, on time, 70/30 score, ranking, summary
 │   ├── quote_flags.py      flag_quote: incomplete, currency/incoterm/unit mismatch, expired, late
 │   ├── reception.py        quote_status: open / closed / insufficient (min quotes, deadline)
 │   ├── parsing.py          parse_number, parse_int, parse_date, blank_to_none (LLM text → values)
@@ -57,8 +59,11 @@ src/procurement_agent/
 │   ├── quotes.py           receive_quote_webhook (match → extract → flag → store → close), close_reception_if_due
 │   ├── pipeline.py         run_pipeline (intake → agent → approval gate), approve_and_send
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
-├── cli.py                  `procure` CLI: run, simulate-replies, quotes, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
+├── cli.py                  `procure` CLI: run, simulate-replies, quotes, compare, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
 ├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
+├── reports/                Comparison reports, same tables in every format
+│   ├── comparison_report.py  build_report_tables, write_comparison_reports (configured formats)
+│   └── xlsx.py · docx.py · pdf.py   one renderer per format
 ├── simulation/             THE OUTSIDE WORLD, not the agent (sandbox, CLI, evals)
 │   └── suppliers.py        choose_facts (code, seeded, quirks) → write_reply (LLM text) → simulate_replies
 └── config.py               BuyerConfig: loads config/buyer.json (sites → country, currency, incoterm, limits)
@@ -107,3 +112,11 @@ send_rfq ──► (simulated suppliers: facts by code, email by LLM) ──► 
    flag_quote (incomplete, currency/incoterm/unit mismatch, expired, late)
    quote_status → RECEIVING_QUOTES | QUOTES_CLOSED | QUOTES_INSUFFICIENT
 ```
+
+## Phase 4 flow: comparison
+```
+each quote received ──► compare_quotes → DRAFT (on the case)
+reception closed ──► compare_quotes → FINAL ──► write_comparison_reports (XLSX/DOCX/PDF per config)
+                 ──► notification on the case + audit "comparison_ready" ──► COMPARISON_READY
+```
+No LLM in this phase: comparability, totals, scores, ranking and the summary are code.
