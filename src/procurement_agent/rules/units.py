@@ -3,7 +3,22 @@ from procurement_agent.models import Unit
 # Written forms seen in requests → canonical unit. Keys are normalized by _key().
 UNIT_ALIASES: dict[str, Unit] = {
     **dict.fromkeys(
-        ["EA", "EACH", "PC", "PCS", "PIECE", "PIECES", "UNIT", "UNITS", "PZA", "PIEZA", "PIEZAS"],
+        [
+            "EA",
+            "EACH",
+            "PC",
+            "PCS",
+            "PIECE",
+            "PIECES",
+            "UNIT",
+            "UNITS",
+            "PZA",
+            "PZAS",
+            "PZ",
+            "PZS",
+            "PIEZA",
+            "PIEZAS",
+        ],
         Unit.EA,
     ),
     **dict.fromkeys(

@@ -2,7 +2,6 @@
 
 import email
 import io
-from datetime import date
 from email import policy
 from email.message import EmailMessage
 from pathlib import Path
@@ -14,6 +13,7 @@ from pydantic import ValidationError
 from procurement_agent.llm.client import LLM, LLMOutputError, load_prompt
 from procurement_agent.models import InboundDocument, LineItem, PurchaseRequest, SourceFormat
 from procurement_agent.models.extraction import ExtractedRequest
+from procurement_agent.rules.parsing import blank_to_none, parse_date, parse_number
 from procurement_agent.rules.units import normalize_unit
 
 EMAIL_HEADERS = ("from", "to", "date", "subject", "message-id")
@@ -125,46 +125,26 @@ def _to_purchase_request(
     items = [
         LineItem(
             description=item.description,
-            quantity=_parse_quantity(item.quantity),
+            quantity=parse_number(item.quantity),
             unit=normalize_unit(item.unit_text),
-            specifications=_blank_to_none(item.specifications),
+            specifications=blank_to_none(item.specifications),
         )
         for item in extracted.items
     ]
     return PurchaseRequest(
         source_format=source_format,
-        request_id=_blank_to_none(extracted.request_id),
-        requested_on=_parse_date(extracted.requested_on),
-        department=_blank_to_none(extracted.department),
-        requester=_blank_to_none(extracted.requester),
-        delivery_site=_blank_to_none(extracted.delivery_site),
-        cost_center=_blank_to_none(extracted.cost_center),
+        request_id=blank_to_none(extracted.request_id),
+        requested_on=parse_date(extracted.requested_on),
+        department=blank_to_none(extracted.department),
+        requester=blank_to_none(extracted.requester),
+        delivery_site=blank_to_none(extracted.delivery_site),
+        cost_center=blank_to_none(extracted.cost_center),
         requisition_approval=extracted.requisition_approval,
         priority=extracted.priority,
-        business_reason=_blank_to_none(extracted.business_reason),
-        contract_reference=_blank_to_none(extracted.contract_reference),
+        business_reason=blank_to_none(extracted.business_reason),
+        contract_reference=blank_to_none(extracted.contract_reference),
         items=items,
-        required_by=_parse_date(extracted.required_by),
+        required_by=parse_date(extracted.required_by),
         spec_gaps=[gap for gap in extracted.spec_gaps if gap.strip()],
         spec_suggestions=[tip for tip in extracted.spec_suggestions if tip.strip()],
     )
-
-
-def _blank_to_none(value: str) -> str | None:
-    return value.strip() or None
-
-
-def _parse_quantity(value: str) -> float | None:
-    """Plain number or None. "5,000" is accepted; anything else ends up in missing_fields."""
-    try:
-        return float(value.strip().replace(",", ""))
-    except ValueError:
-        return None
-
-
-def _parse_date(value: str) -> date | None:
-    """ISO date or None. A non-ISO value ends up in missing_fields instead of being guessed."""
-    try:
-        return date.fromisoformat(value.strip())
-    except ValueError:
-        return None

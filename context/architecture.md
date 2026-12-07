@@ -23,12 +23,14 @@ src/procurement_agent/
 │   ├── request.py          PurchaseRequest, LineItem, Incoterm
 │   ├── decision.py         ActionDecision (action + reasons)
 │   ├── inbound.py          InboundDocument (file converted to text + metadata)
+│   ├── quote_extraction.py ExtractedQuote: what the LLM returns from a supplier reply
 │   ├── quote.py            WebhookPayload, Quote, QuotedItem (unit_price), CostLine, QuoteFlag/QuoteIssue
 │   ├── rfq.py              Case (+ quotes, current_quotes), CaseState, Rfq (+ content_hash), ApprovalRecord, AuditEvent
 │   ├── extraction.py       ExtractedRequest: what the LLM returns (tolerant, "" = not stated)
 │   └── supplier.py         Supplier
 ├── tools/                  The real tools: plain Python functions, same names as in tools.md
 │   ├── intake.py           parse_inbound_message, extract_purchase_request      (Phase 1)
+│   ├── quotes.py           match_quote (RFQ id + invited sender), extract_quote (LLM + normalize)
 │   ├── suppliers.py        load_suppliers, search_suppliers                     (Phase 2)
 │   ├── rfq.py              start_rfq_drafting, search_suppliers_for_case, draft_rfq,
 │   │                       submit_rfq_for_approval, send_rfq (hash check), render_rfq_message
@@ -40,15 +42,18 @@ src/procurement_agent/
 │   ├── client.py           Claude calls: extract (messages.parse) and run_turn (tool use). Only API caller.
 │   └── prompts/
 │       ├── extract_purchase_request.md
-│       └── rfq_agent.md
+│       ├── rfq_agent.md
+│       └── extract_quote.md
 ├── rules/                  Deterministic business logic
 │   ├── next_action.py      decide_next_action (5-step rule)
 │   ├── quote_flags.py      flag_quote: incomplete, currency/incoterm/unit mismatch, expired, late
 │   ├── reception.py        quote_status: open / closed / insufficient (min quotes, deadline)
+│   ├── parsing.py          parse_number, parse_int, parse_date, blank_to_none (LLM text → values)
 │   └── units.py            normalize_unit: written aliases (pcs, kg, m³...) → Unit
 ├── workflow/               Orchestration steps called by the CLI (code decides the order)
 │   ├── intake.py           intake_file (+ replace, on_step progress) → Case + audit; delete_case
 │   ├── approvals.py        HUMAN ONLY: edit_rfq, approve_rfq, reject_rfq (never agent tools)
+│   ├── quotes.py           receive_quote_webhook (match → extract → flag → store → close), close_reception_if_due
 │   ├── pipeline.py         run_pipeline (intake → agent → approval gate), approve_and_send
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
 ├── cli.py                  `procure` CLI: run, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
