@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fpdf import FPDF
 
-from procurement_agent.reports.comparison_report import ReportTables, Table, format_cell
+from procurement_agent.reports.common import ReportTables, Table, format_cell
 
 REPLACEMENTS = {
     "→": "->",
@@ -41,7 +41,7 @@ def render(tables: ReportTables, path: Path) -> None:
     pdf.multi_cell(0, 8, sanitize(tables.title), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", size=10)
     pdf.multi_cell(0, 6, sanitize(tables.summary_text), new_x="LMARGIN", new_y="NEXT")
-    for table in (tables.summary, tables.item_prices, tables.rfq):
+    for table in tables.tables:
         _table(pdf, table)
     pdf.output(str(path))
 

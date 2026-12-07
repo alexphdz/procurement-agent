@@ -137,14 +137,14 @@ def test_only_configured_formats_are_written(tmp_path, formats, suffixes):
 
 def test_tables_are_format_neutral_and_ranked_first():
     tables = build_report_tables(_comparison(), _case())
-    names = [row[1] for row in tables.summary.rows]
+    names = [row[1] for row in tables.tables[0].rows]
     assert names == [
         "Ferretería Industrial Central",
         "Protección Industrial Regiomontana",
         "Aceros del Norte",
     ]
-    assert tables.item_prices.header[0] == "RFQ item"
-    assert any("Monterrey / Plant 02" in str(cell) for row in tables.rfq.rows for cell in row)
+    assert tables.tables[1].header[0] == "RFQ item"
+    assert any("Monterrey / Plant 02" in str(cell) for row in tables.tables[2].rows for cell in row)
 
 
 def test_xlsx_content(tmp_path):
@@ -200,6 +200,6 @@ def test_empty_comparison_still_renders(tmp_path):
 
 def test_close_scores_stay_distinguishable():
     """0.996 and 1.0 must not both print as 1.00: the score column uses a 0-100 scale."""
-    from procurement_agent.reports.comparison_report import format_cell
+    from procurement_agent.reports.common import format_cell
 
     assert format_cell(round(0.996 * 100, 1)) != format_cell(round(1.0 * 100, 1))

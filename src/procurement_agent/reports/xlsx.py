@@ -5,7 +5,7 @@ from pathlib import Path
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from procurement_agent.reports.comparison_report import ReportTables, Table
+from procurement_agent.reports.common import ReportTables, Table
 
 MAX_WIDTH = 50
 
@@ -14,7 +14,7 @@ def render(tables: ReportTables, path: Path) -> None:
     book = Workbook()
     book.remove(book.active)
     first = True
-    for table in (tables.summary, tables.item_prices, tables.rfq):
+    for table in tables.tables:
         sheet = book.create_sheet(table.title)
         if first:  # title and summary sentence above the ranked table
             sheet.append([tables.title])

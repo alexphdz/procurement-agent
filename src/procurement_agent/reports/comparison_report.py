@@ -3,33 +3,12 @@
 Every renderer receives the same `ReportTables`, so XLSX, DOCX and PDF show identical content.
 """
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import date
 from pathlib import Path
-from typing import Any
 
 from procurement_agent.config import BuyerConfig
-from procurement_agent.models.comparison import Comparison, ComparisonRow, ReportFormat
+from procurement_agent.models.comparison import Comparison, ComparisonRow
 from procurement_agent.models.rfq import Case
-
-Cell = str | int | float | date | None
-
-
-@dataclass
-class Table:
-    title: str
-    header: list[str]
-    rows: list[list[Cell]] = field(default_factory=list)
-
-
-@dataclass
-class ReportTables:
-    title: str
-    summary_text: str
-    summary: Table
-    item_prices: Table
-    rfq: Table
+from procurement_agent.reports.common import ReportTables, Table, write_report
 
 
 def build_report_tables(comparison: Comparison, case: Case) -> ReportTables:
@@ -101,43 +80,17 @@ def build_report_tables(comparison: Comparison, case: Case) -> ReportTables:
     return ReportTables(
         title=f"Quote comparison — {rfq.rfq_id}",
         summary_text=comparison.summary,
-        summary=summary,
-        item_prices=item_prices,
-        rfq=rfq_table,
+        tables=[summary, item_prices, rfq_table],
     )
-
-
-def format_cell(value: Any, empty: str = "—") -> str:
-    """Text form of a cell for DOCX/PDF (XLSX keeps native numbers and dates)."""
-    if value is None:
-        return empty
-    if isinstance(value, float):
-        return f"{value:,.2f}"
-    if isinstance(value, date):
-        return value.isoformat()
-    return str(value)
 
 
 def write_comparison_reports(
     comparison: Comparison, case: Case, config: BuyerConfig, folder: Path
 ) -> list[Path]:
     """One file per format in `config.comparison_formats`, in the configured order."""
-    from procurement_agent.reports import docx, pdf, xlsx
-
-    renderers: dict[ReportFormat, Callable[[ReportTables, Path], None]] = {
-        ReportFormat.XLSX: xlsx.render,
-        ReportFormat.DOCX: docx.render,
-        ReportFormat.PDF: pdf.render,
-    }
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
     tables = build_report_tables(comparison, case)
-    paths = []
-    for report_format in config.comparison_formats:
-        path = folder / f"comparison_{comparison.rfq_id}.{str(report_format).lower()}"
-        renderers[report_format](tables, path)
-        paths.append(path)
-    return paths
+    stem = f"comparison_{comparison.rfq_id}"
+    return write_report(tables, config.comparison_formats, folder, stem)
 
 
 def _yes_no(value: bool | None) -> str | None:

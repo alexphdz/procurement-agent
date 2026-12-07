@@ -6,7 +6,7 @@ from docx import Document
 from docx.enum.section import WD_ORIENT
 from docx.shared import Pt
 
-from procurement_agent.reports.comparison_report import ReportTables, format_cell
+from procurement_agent.reports.common import ReportTables, format_cell
 
 
 def render(tables: ReportTables, path: Path) -> None:
@@ -16,7 +16,7 @@ def render(tables: ReportTables, path: Path) -> None:
     section.page_width, section.page_height = section.page_height, section.page_width
     document.add_heading(tables.title, level=1)
     document.add_paragraph(tables.summary_text)
-    for table in (tables.summary, tables.item_prices, tables.rfq):
+    for table in tables.tables:
         document.add_heading(table.title, level=2)
         grid = document.add_table(rows=1, cols=len(table.header))
         grid.style = "Table Grid"
