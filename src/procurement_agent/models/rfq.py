@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import Field
 
+from procurement_agent.models.comparison import Comparison, Notification
 from procurement_agent.models.decision import ActionDecision
 from procurement_agent.models.enums import Currency
 from procurement_agent.models.inbound import InboundDocument
@@ -38,6 +39,7 @@ class CaseState(StrEnum):
     RECEIVING_QUOTES = "RECEIVING_QUOTES"
     QUOTES_CLOSED = "QUOTES_CLOSED"
     QUOTES_INSUFFICIENT = "QUOTES_INSUFFICIENT"
+    COMPARISON_READY = "COMPARISON_READY"
 
 
 class Rfq(StrictModel):
@@ -105,6 +107,8 @@ class Case(StrictModel):
     agent_note: str | None = None
     # Every supplier reply received, in arrival order (history kept).
     quotes: list[Quote] = Field(default_factory=list)
+    comparison: Comparison | None = None
+    notifications: list[Notification] = Field(default_factory=list)
 
     @property
     def current_rfq(self) -> Rfq | None:

@@ -41,3 +41,26 @@ def test_min_suppliers_cannot_exceed_max(tmp_path):
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError):
         load_buyer_config(path)
+
+
+def test_comparison_defaults():
+    config = load_buyer_config()
+    assert (config.comparison_weights.price, config.comparison_weights.lead_time) == (0.7, 0.3)
+    assert config.comparison_formats == ["XLSX"]
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("comparison_weights", {"price": 0.7, "lead_time": 0.7}),  # does not add up to 1
+        ("comparison_formats", ["XLSX", "PPTX"]),  # unknown format
+        ("comparison_formats", []),  # at least one format
+    ],
+)
+def test_invalid_comparison_settings_are_rejected(tmp_path, key, value):
+    data = json.loads(load_buyer_config().model_dump_json())
+    data[key] = value
+    path = tmp_path / "buyer.json"
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        load_buyer_config(path)

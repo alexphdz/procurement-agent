@@ -50,7 +50,10 @@
 - Parameters: `min_quotes` (default 2) to start comparing, `max_quotes` closes reception, `response_deadline` closes with whatever arrived if the minimum is met.
 - The comparison is updated with each new quote; it is FINAL only when reception closes.
 - Criteria with configurable weights (price, lead time, spec compliance); deterministic calculation.
-- Output format: XLSX (CSV acceptable).
+- Output formats configurable in `config/buyer.json` (`comparison_formats`: XLSX, DOCX, PDF; default XLSX).
+- Comparable = valid quote without currency/incoterm/unit mismatch, incomplete or expired; LATE stays comparable with a warning.
+- Score: price 70 % (lowest total / total) + lead time 30 % (shortest / lead); total = unit price × RFQ quantity + extra costs. Ties → lower total, then supplier ID.
+- No LLM in the comparison; the summary sentence is a code template.
 
 ## Out of scope (for now)
 Price breaks/MOQ, production vs transit lead time, per-item award to several suppliers, FX conversion, per-field text evidence.

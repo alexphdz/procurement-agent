@@ -18,7 +18,8 @@ NEXT_STEP_BY_STATE = {
     CaseState.RFQ_REJECTED: "Closed (rejected).",
     CaseState.RFQ_SENT: "Waiting for supplier quotes. See: procure outbox {id}",
     CaseState.RECEIVING_QUOTES: "Receiving quotes: procure quotes {id}",
-    CaseState.QUOTES_CLOSED: "Reception closed: quotes ready to compare (Phase 4).",
+    CaseState.QUOTES_CLOSED: "Reception closed: the comparison is being prepared.",
+    CaseState.COMPARISON_READY: "Comparison ready: review it and choose a supplier (Phase 5).",
     CaseState.QUOTES_INSUFFICIENT: "Deadline passed with too few valid quotes: buyer decides.",
 }
 

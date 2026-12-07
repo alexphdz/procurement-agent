@@ -5,9 +5,21 @@ from pathlib import Path
 from pydantic import Field, model_validator
 
 from procurement_agent.models import Currency, IncotermRule
+from procurement_agent.models.comparison import ReportFormat
 from procurement_agent.models.request import NonEmptyStr, StrictModel
 
 DEFAULT_BUYER_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "buyer.json"
+
+
+class ComparisonWeights(StrictModel):
+    price: float = Field(ge=0, le=1)
+    lead_time: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _add_up_to_one(self) -> "ComparisonWeights":
+        if abs(self.price + self.lead_time - 1) > 1e-9:
+            raise ValueError("comparison_weights must add up to 1")
+        return self
 
 
 class BuyerConfig(StrictModel):
@@ -23,6 +35,9 @@ class BuyerConfig(StrictModel):
     max_suppliers_per_rfq: int = Field(ge=1)
     # Valid quotes needed to compare once the response deadline has passed.
     min_quotes: int = Field(default=2, ge=1)
+    comparison_weights: ComparisonWeights = ComparisonWeights(price=0.7, lead_time=0.3)
+    # Report files produced for each final comparison (same content in every format).
+    comparison_formats: list[ReportFormat] = Field(default=[ReportFormat.XLSX], min_length=1)
 
     @model_validator(mode="after")
     def _consistent(self) -> "BuyerConfig":
