@@ -152,7 +152,7 @@ def run(choice) -> None:
             )
         except Exception as error:  # show any failure of the run instead of a stack trace
             status.update(label=f"Failed: {type(error).__name__}", state="error")
-            st.error(str(error))
+            st.session_state.flash = f"{type(error).__name__}: {error}"
             return
         state = "error" if result.error else "complete"
         status.update(label=f"Stopped at: {result.case.state}", state=state, expanded=False)

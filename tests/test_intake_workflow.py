@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from procurement_agent.models import NextAction
@@ -100,3 +102,29 @@ def test_replace_overwrites_the_existing_case(tmp_path, request_file):
         "case_deleted",
         "case_created",
     ]
+
+
+def _write_old_format_case(store: CaseStore, case_id: str) -> None:
+    """A case stored by an older version (unknown field) cannot be loaded anymore."""
+    store.cases_dir.mkdir(parents=True, exist_ok=True)
+    stale = json.dumps({"case_id": case_id, "old_field": 1})
+    (store.cases_dir / f"{case_id}.json").write_text(stale)
+
+
+def test_replace_works_even_if_the_stored_case_is_unreadable(tmp_path, request_file):
+    store = CaseStore(tmp_path)
+    _write_old_format_case(store, "PR-1")
+    case = intake_file(request_file, FakeLLM(_extracted()), store, replace=True)
+    assert store.load("PR-1") == case
+
+
+def test_unreadable_case_gives_a_clear_error_and_can_be_deleted(tmp_path):
+    from procurement_agent.store import CaseFormatError
+
+    store = CaseStore(tmp_path)
+    _write_old_format_case(store, "PR-OLD")
+    with pytest.raises(CaseFormatError, match="older format"):
+        store.load("PR-OLD")
+    assert store.list_cases() == []  # skipped, not a crash
+    delete_case("PR-OLD", store, actor="tester")
+    assert not store.exists("PR-OLD")

@@ -8,7 +8,7 @@ from procurement_agent.llm.client import LLM
 from procurement_agent.models import PurchaseRequest
 from procurement_agent.models.rfq import AuditEvent, Case, utc_now
 from procurement_agent.rules.next_action import decide_next_action
-from procurement_agent.store import CaseStore
+from procurement_agent.store import CaseNotFoundError, CaseStore
 from procurement_agent.tools.intake import extract_purchase_request, parse_inbound_message
 
 
@@ -69,8 +69,10 @@ def intake_file(
 
 
 def delete_case(case_id: str, store: CaseStore, actor: str) -> None:
-    """Remove the case file. The audit log keeps its history (it is append-only)."""
-    store.load(case_id)  # raises CaseNotFoundError if unknown
+    """Remove the case file (even one in an older, unreadable format).
+    The audit log keeps its history (it is append-only)."""
+    if not store.exists(case_id):
+        raise CaseNotFoundError(f"Case not found: {case_id}")
     store.delete(case_id)
     store.append_audit(AuditEvent(case_id=case_id, actor=actor, event="case_deleted"))
 

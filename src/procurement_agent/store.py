@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from procurement_agent.models.rfq import AuditEvent, Case
 
 DEFAULT_RUNTIME_DIR = Path(__file__).resolve().parents[2] / "runtime"
@@ -9,6 +11,10 @@ DEFAULT_RUNTIME_DIR = Path(__file__).resolve().parents[2] / "runtime"
 
 class CaseNotFoundError(LookupError):
     pass
+
+
+class CaseFormatError(ValueError):
+    """The stored case was written by an older version and no longer matches the model."""
 
 
 class CaseStore:
@@ -26,7 +32,15 @@ class CaseStore:
         path = self._case_path(case_id)
         if not path.exists():
             raise CaseNotFoundError(f"Case not found: {case_id}")
-        return Case.model_validate_json(path.read_text(encoding="utf-8"))
+        try:
+            return Case.model_validate_json(path.read_text(encoding="utf-8"))
+        except ValidationError as error:
+            first = error.errors()[0]
+            raise CaseFormatError(
+                f"Case {case_id} was stored with an older format; re-run its request to "
+                f"replace it, or delete it ({first['msg']} at "
+                f"{'.'.join(map(str, first['loc']))})"
+            ) from error
 
     def delete(self, case_id: str) -> None:
         self._case_path(case_id).unlink(missing_ok=True)
@@ -34,13 +48,13 @@ class CaseStore:
     def list_cases(self) -> list[Case]:
         if not self.cases_dir.exists():
             return []
-        return sorted(
-            (
-                Case.model_validate_json(p.read_text(encoding="utf-8"))
-                for p in self.cases_dir.glob("*.json")
-            ),
-            key=lambda case: case.created_at,
-        )
+        cases = []
+        for path in self.cases_dir.glob("*.json"):
+            try:
+                cases.append(self.load(path.stem))
+            except CaseFormatError:
+                continue  # older format: skipped in listings; loading it by id explains why
+        return sorted(cases, key=lambda case: case.created_at)
 
     def exists(self, case_id: str) -> bool:
         return self._case_path(case_id).exists()
