@@ -44,5 +44,6 @@
   "default_incoterm_rule": "DAP",
   "rfq_response_days": 5,
   "min_suppliers_per_rfq": 2,
-  "max_suppliers_per_rfq": 4
+  "max_suppliers_per_rfq": 4,
+  "min_quotes": 2
 }

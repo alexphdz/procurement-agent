@@ -1,0 +1,72 @@
+"""Deterministic checks of a quote against its RFQ. Flags never reject a quote: they are shown
+to the buyer and decide comparability in Phase 4."""
+
+import re
+
+from procurement_agent.models.quote import Quote, QuoteFlag, QuoteIssue, QuoteStatus
+from procurement_agent.models.rfq import Rfq
+
+
+def flag_quote(quote: Quote, rfq: Rfq) -> list[QuoteIssue]:
+    if quote.status != QuoteStatus.VALID:
+        return []
+    issues: list[QuoteIssue] = []
+
+    priced = {item.rfq_item for item in quote.items if item.price is not None}
+    missing = [i for i in range(1, len(rfq.items) + 1) if i not in priced]
+    if missing:
+        issues.append(QuoteIssue(flag=QuoteFlag.INCOMPLETE, detail=f"No price for items {missing}"))
+
+    if quote.currency != rfq.currency:
+        stated = quote.currency or quote.currency_raw or "not stated"
+        issues.append(
+            QuoteIssue(
+                flag=QuoteFlag.CURRENCY_MISMATCH,
+                detail=f"Quoted in {stated}, RFQ asks for {rfq.currency}",
+            )
+        )
+
+    wanted = f"{rfq.incoterm.rule} {rfq.incoterm.named_place}"
+    if quote.incoterm is None:
+        issues.append(
+            QuoteIssue(flag=QuoteFlag.INCOTERM_MISMATCH, detail=f"Not stated, RFQ asks {wanted}")
+        )
+    elif quote.incoterm.rule != rfq.incoterm.rule or not _same_place(
+        rfq.incoterm.named_place, quote.incoterm.named_place
+    ):
+        offered = f"{quote.incoterm.rule} {quote.incoterm.named_place}"
+        issues.append(
+            QuoteIssue(
+                flag=QuoteFlag.INCOTERM_MISMATCH, detail=f"Offered {offered}, RFQ asks {wanted}"
+            )
+        )
+
+    # Only an explicitly different unit is a mismatch; an unstated unit refers to the RFQ's.
+    for item in quote.items:
+        expected = rfq.items[item.rfq_item - 1].unit if item.rfq_item <= len(rfq.items) else None
+        if item.unit is not None and expected is not None and item.unit != expected:
+            issues.append(
+                QuoteIssue(
+                    flag=QuoteFlag.UNIT_MISMATCH,
+                    detail=f"Item {item.rfq_item} quoted per {item.unit}, RFQ asks {expected}",
+                )
+            )
+            break
+
+    received = quote.received_at.date()
+    if quote.valid_until is not None and quote.valid_until < received:
+        issues.append(QuoteIssue(flag=QuoteFlag.EXPIRED, detail=f"Valid until {quote.valid_until}"))
+    if received > rfq.response_deadline:
+        issues.append(
+            QuoteIssue(
+                flag=QuoteFlag.LATE,
+                detail=f"Received {received}, deadline {rfq.response_deadline}",
+            )
+        )
+    return issues
+
+
+def _same_place(wanted: str, offered: str) -> bool:
+    """Every word of the RFQ's named place appears in the offered place (order/case ignored)."""
+    words = lambda text: set(re.findall(r"\w+", text.casefold()))  # noqa: E731
+    return words(wanted) <= words(offered)

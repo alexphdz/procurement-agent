@@ -11,6 +11,7 @@ from pydantic import Field
 from procurement_agent.models.decision import ActionDecision
 from procurement_agent.models.enums import Currency
 from procurement_agent.models.inbound import InboundDocument
+from procurement_agent.models.quote import Quote
 from procurement_agent.models.request import (
     Incoterm,
     LineItem,
@@ -34,6 +35,9 @@ class CaseState(StrEnum):
     RFQ_APPROVED = "RFQ_APPROVED"
     RFQ_REJECTED = "RFQ_REJECTED"
     RFQ_SENT = "RFQ_SENT"
+    RECEIVING_QUOTES = "RECEIVING_QUOTES"
+    QUOTES_CLOSED = "QUOTES_CLOSED"
+    QUOTES_INSUFFICIENT = "QUOTES_INSUFFICIENT"
 
 
 class Rfq(StrictModel):
@@ -99,10 +103,19 @@ class Case(StrictModel):
     # The agent's tool calls while drafting, in order, and its final message.
     agent_trajectory: list[ToolCall] = Field(default_factory=list)
     agent_note: str | None = None
+    # Every supplier reply received, in arrival order (history kept).
+    quotes: list[Quote] = Field(default_factory=list)
 
     @property
     def current_rfq(self) -> Rfq | None:
         return self.rfq_versions[-1] if self.rfq_versions else None
+
+    def current_quotes(self) -> list[Quote]:
+        """The latest quote of each supplier, in order of first arrival."""
+        latest: dict[str, Quote] = {}
+        for quote in self.quotes:
+            latest[quote.supplier_id] = quote
+        return list(latest.values())
 
 
 class AuditEvent(StrictModel):

@@ -16,7 +16,10 @@ NEXT_STEP_BY_STATE = {
     CaseState.RFQ_PENDING_APPROVAL: "Your turn: procure approve {id} --by NAME  (or reject)",
     CaseState.RFQ_APPROVED: "Approved but not sent (sending failed?): procure show {id}",
     CaseState.RFQ_REJECTED: "Closed (rejected).",
-    CaseState.RFQ_SENT: "Waiting for supplier quotes (Phase 3). See: procure outbox {id}",
+    CaseState.RFQ_SENT: "Waiting for supplier quotes. See: procure outbox {id}",
+    CaseState.RECEIVING_QUOTES: "Receiving quotes: procure quotes {id}",
+    CaseState.QUOTES_CLOSED: "Reception closed: quotes ready to compare (Phase 4).",
+    CaseState.QUOTES_INSUFFICIENT: "Deadline passed with too few valid quotes: buyer decides.",
 }
 
 

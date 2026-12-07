@@ -23,7 +23,8 @@ src/procurement_agent/
 │   ├── request.py          PurchaseRequest, LineItem, Incoterm
 │   ├── decision.py         ActionDecision (action + reasons)
 │   ├── inbound.py          InboundDocument (file converted to text + metadata)
-│   ├── rfq.py              Case, CaseState, Rfq (+ content_hash), ApprovalRecord, AuditEvent
+│   ├── quote.py            WebhookPayload, Quote, QuotedItem (unit_price), CostLine, QuoteFlag/QuoteIssue
+│   ├── rfq.py              Case (+ quotes, current_quotes), CaseState, Rfq (+ content_hash), ApprovalRecord, AuditEvent
 │   ├── extraction.py       ExtractedRequest: what the LLM returns (tolerant, "" = not stated)
 │   └── supplier.py         Supplier
 ├── tools/                  The real tools: plain Python functions, same names as in tools.md
@@ -42,6 +43,8 @@ src/procurement_agent/
 │       └── rfq_agent.md
 ├── rules/                  Deterministic business logic
 │   ├── next_action.py      decide_next_action (5-step rule)
+│   ├── quote_flags.py      flag_quote: incomplete, currency/incoterm/unit mismatch, expired, late
+│   ├── reception.py        quote_status: open / closed / insufficient (min quotes, deadline)
 │   └── units.py            normalize_unit: written aliases (pcs, kg, m³...) → Unit
 ├── workflow/               Orchestration steps called by the CLI (code decides the order)
 │   ├── intake.py           intake_file (+ replace, on_step progress) → Case + audit; delete_case

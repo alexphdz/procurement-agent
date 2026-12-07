@@ -21,6 +21,8 @@ class BuyerConfig(StrictModel):
     rfq_response_days: int = Field(gt=0)
     min_suppliers_per_rfq: int = Field(ge=1)
     max_suppliers_per_rfq: int = Field(ge=1)
+    # Valid quotes needed to compare once the response deadline has passed.
+    min_quotes: int = Field(default=2, ge=1)
 
     @model_validator(mode="after")
     def _consistent(self) -> "BuyerConfig":
