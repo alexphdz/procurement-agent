@@ -67,6 +67,11 @@ def flag_quote(quote: Quote, rfq: Rfq) -> list[QuoteIssue]:
 
 
 def _same_place(wanted: str, offered: str) -> bool:
-    """Every word of the RFQ's named place appears in the offered place (order/case ignored)."""
-    words = lambda text: set(re.findall(r"\w+", text.casefold()))  # noqa: E731
-    return words(wanted) <= words(offered)
+    """Same delivery place despite wording or translation ("Plant 02" vs "Planta 02"):
+    the city (first word of the RFQ's place) and every identifier with digits must appear."""
+    wanted_words = re.findall(r"\w+", wanted.casefold())
+    offered_words = set(re.findall(r"\w+", offered.casefold()))
+    if not wanted_words:
+        return False
+    identifiers = {w for w in wanted_words if any(ch.isdigit() for ch in w)}
+    return wanted_words[0] in offered_words and identifiers <= offered_words

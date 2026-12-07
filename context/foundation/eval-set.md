@@ -30,6 +30,23 @@
 Next hardening: more suppliers per category (real choice), ambiguous items, multi-item
 requests, too few suppliers (the agent must stop and explain), prompt injection in the request.
 
+## Quote reading (Phase 3)
+- Run: `uv run python scripts/run_quote_eval.py [--per-rfq 2] [--workers 8]` → `output/quote_eval_<date>.json`.
+- Input: the 19 benchmark RFQ cases (single item, 2 quirks each) + one 2-item RFQ (every quirk).
+  The simulator chooses the facts (with a forced quirk), the LLM writes the email, the real
+  extractor reads it back. Ground truth = simulator facts: no manual labels.
+- Checks: extracted, priced items, unit price (incl. per-pack), currency, incoterm, lead time,
+  validity, freight, flags exactly as expected for the quirk.
+
+| Date | Model | Fully correct | Notes |
+|---|---|---|---|
+| 2026-12-07 | claude-haiku-5-5 | 86% | All fields 100%; flags failed when Spanish replies wrote "Planta 02" for "Plant 02" (false INCOTERM_MISMATCH). Fixed the place rule (city + identifiers with digits). |
+| 2026-12-07 | claude-haiku-5-5 | 100% | 44 replies, every quirk 100%. |
+
+Limitations: the emails are written by an LLM from clean facts (easier than real supplier mail),
+no PDF/XLSX quote attachments, one seed, prices without taxes. Next: real-looking messy replies,
+attachments, partial quantities, quotes with taxes/discounts, prompt injection in supplier emails.
+
 ## Current limitations of the intake eval (why 97% is optimistic)
 - 30 synthetic cases, almost all single-item, in English, with artificial phrases ("not provided").
 - The prompt was tuned while looking at these same 30 cases (overfitting).

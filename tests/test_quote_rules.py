@@ -132,6 +132,19 @@ def test_other_or_unstated_incoterm(incoterm):
     assert _flags(_quote(incoterm=incoterm)) == [QuoteFlag.INCOTERM_MISMATCH]
 
 
+@pytest.mark.parametrize(
+    "place", ["Monterrey / Planta 02", "planta 02, Monterrey", "Monterrey Plant 02 (dock 3)"]
+)
+def test_same_place_in_other_words_or_language_matches(place):
+    assert _flags(_quote(incoterm={"rule": "DAP", "named_place": place})) == []
+
+
+@pytest.mark.parametrize("place", ["Monterrey / Plant 03", "Saltillo / Plant 02", "Monterrey"])
+def test_other_plant_or_city_is_a_mismatch(place):
+    quote = _quote(incoterm={"rule": "DAP", "named_place": place})
+    assert _flags(quote) == [QuoteFlag.INCOTERM_MISMATCH]
+
+
 def test_explicit_other_unit_is_a_mismatch_but_unstated_unit_is_not():
     other = _quote(
         items=[
