@@ -39,7 +39,12 @@ Streamlit (dev dependency). Run: `uv run streamlit run sandbox/app.py`. Code: `s
 
 | 10. Comparison | Notice banner; ranking (total, lead time, on time, scores, warnings); not comparable with reasons; summary; one download button per report | `Comparison` |
 
-Added when the agent can do them: supplier selection and PO.
+| 11. Your choice of supplier | ⏸ waiting: supplier dropdown from the comparison, name, reason (unless #1); then the record | `SupplierSelection` |
+| 12. Purchase order | Lines table, warnings if the quote was not comparable, the email as the supplier receives it | PO versions |
+| 13. Your approval of the PO | ⏸ waiting: name + Approve and send PO / Reject PO; then the record | `ApprovalRecord` |
+| 14. PO sent | Outbox email + one download button per PO document | — |
+
+The whole pre-MVP flow is visible end to end.
 
 ## Acceptance criteria (EARS)
 - WHEN the user presses Run THE SANDBOX SHALL run the agent and show its progress and every stage it performed.

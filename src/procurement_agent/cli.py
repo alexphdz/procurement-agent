@@ -280,6 +280,68 @@ def cmd_compare(args: argparse.Namespace) -> None:
         print(f"Report: {file}")
 
 
+def _print_po(case) -> None:
+    from procurement_agent.tools.purchase_order import render_po_message
+
+    if case.selection:
+        s = case.selection
+        rank = f"rank {s.rank}" if s.rank else "not comparable"
+        print(
+            f"Selected: {s.supplier_id} ({rank}) by {s.selected_by}"
+            f"{' — ' + s.reason if s.reason else ''}"
+        )
+    po = case.current_po
+    if po is None:
+        print("No purchase order yet.")
+        return
+    print(
+        f"\n{po.po_number} · version {len(case.po_versions)} by {po.author} · "
+        f"hash {po.content_hash()[:12]}"
+    )
+    for warning in po.warnings:
+        print(f"  ! {warning.flag}: {warning.detail}")
+    print("\n" + render_po_message(po))
+    if case.po_approval:
+        a = case.po_approval
+        print(f"Buyer PO approval: {a.decision} by {a.decided_by} at {a.decided_at:%Y-%m-%d %H:%M}")
+    print(f"State: {case.state}")
+
+
+def cmd_select(args: argparse.Namespace) -> None:
+    """Human choice of supplier; the system then drafts the purchase order."""
+    from procurement_agent.llm.client import ClaudeLLM
+    from procurement_agent.workflow.purchase_order import select_and_draft
+
+    store = _store()
+    case = select_and_draft(
+        store.load(args.case_id), args.supplier_id, args.by, args.reason, ClaudeLLM(), store
+    )
+    _print_po(case)
+
+
+def cmd_po(args: argparse.Namespace) -> None:
+    _print_po(_store().load(args.case_id))
+
+
+def cmd_approve_po(args: argparse.Namespace) -> None:
+    from procurement_agent.workflow.purchase_order import approve_and_send_po
+
+    store = _store()
+    case = store.load(args.case_id)
+    for path in approve_and_send_po(case, args.by, store):
+        print(f"Document → {path}")
+    print(f"Sent → {store.outbox_dir / case.current_po.po_number}")
+    print(f"State: {case.state}")
+
+
+def cmd_reject_po(args: argparse.Namespace) -> None:
+    from procurement_agent.workflow.purchase_order import reject_po
+
+    store = _store()
+    case = reject_po(store.load(args.case_id), args.by, store, args.comment)
+    print(f"State: {case.state}")
+
+
 def cmd_edit(args: argparse.Namespace) -> None:
     from procurement_agent.workflow.approvals import edit_rfq
 
@@ -399,6 +461,28 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("compare", help="Show the quote comparison and its report files")
     p.add_argument("case_id")
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("select", help="Choose the supplier (human); the PO is then drafted")
+    p.add_argument("case_id")
+    p.add_argument("supplier_id")
+    p.add_argument("--by", required=True, help="Your name")
+    p.add_argument("--reason", help="Required unless you choose rank 1")
+    p.set_defaults(func=cmd_select)
+
+    p = sub.add_parser("po", help="Show the purchase order")
+    p.add_argument("case_id")
+    p.set_defaults(func=cmd_po)
+
+    p = sub.add_parser("approve-po", help="Approve the PO (human only); it is then sent")
+    p.add_argument("case_id")
+    p.add_argument("--by", required=True)
+    p.set_defaults(func=cmd_approve_po)
+
+    p = sub.add_parser("reject-po", help="Reject the PO (closes the case)")
+    p.add_argument("case_id")
+    p.add_argument("--by", required=True)
+    p.add_argument("--comment")
+    p.set_defaults(func=cmd_reject_po)
 
     p = sub.add_parser("outbox", help="Show the messages sent for a case")
     p.add_argument("case_id")

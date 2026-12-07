@@ -20,9 +20,12 @@ class FakeLLM:
         pass
 
     def extract(self, system_prompt, user_text, output_model):
+        from procurement_agent.models.purchase_order import PoCoverMessage
         from procurement_agent.models.quote_extraction import ExtractedQuote, ExtractedQuotedItem
         from procurement_agent.simulation.suppliers import SimulatedEmail
 
+        if output_model is PoCoverMessage:
+            return PoCoverMessage(body="Estimados, adjuntamos la orden de compra.")
         if output_model is SimulatedEmail:
             return SimulatedEmail(
                 subject="RE: Request for Quotation RFQ-PR-26-9001", body="Guantes $250 por caja."
@@ -146,3 +149,27 @@ def test_approve_without_name_is_refused_then_approve_sends(runtime):
     assert "9. Quotes received" in text
     assert "10. Comparison (FINAL" in text
     assert any(b.label.startswith("⬇") for b in app.get("download_button"))
+
+
+def test_choose_supplier_then_approve_and_send_the_po(runtime):
+    _pending(runtime)
+    app = _open("PR-26-9001")
+    app.text_input(key="approver").input("Alexis").run()
+    app = next(b for b in app.button if b.label.startswith("✅")).click().run()
+    assert runtime.load("PR-26-9001").state == "COMPARISON_READY"
+
+    app = app.run()
+    app.text_input(key="chooser").input("Alexis").run()
+    app = next(b for b in app.button if b.label.startswith("Choose")).click().run()
+    case = runtime.load("PR-26-9001")
+    assert case.state == "PO_PENDING_APPROVAL" and case.selection.rank == 1
+
+    app = app.run()
+    app.text_input(key="po_approver").input("Alexis").run()
+    app = next(b for b in app.button if b.label.startswith("✅ Approve and send PO")).click().run()
+    assert not app.exception
+    assert runtime.load("PR-26-9001").state == "PO_SENT"
+    app = app.run()
+    text = " ".join(m.value for m in app.markdown)
+    assert "14. Purchase order sent" in text
+    assert any(b.label == "⬇ PO PDF" for b in app.get("download_button"))

@@ -20,6 +20,9 @@ uv run procure outbox PR-26-9001                        # what each supplier rec
 uv run procure simulate-replies PR-26-9001 --seed 1     # simulated suppliers answer (change seed for other replies)
 uv run procure quotes PR-26-9001                        # quotes as read by the LLM, flags, reception state
 uv run procure compare PR-26-9001                       # ranking, not comparable, report files
+uv run procure select PR-26-9001 SUP-026 --by Alexis    # your choice (--reason if not #1) → PO drafted
+uv run procure po PR-26-9001                            # the purchase order
+uv run procure approve-po PR-26-9001 --by Alexis        # your approval → PO sent + documents
 
 # or stage by stage:
 uv run procure parse demo/requests/01_gloves_rfq.txt    # 1. text the LLM will see (no LLM call)

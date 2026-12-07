@@ -1,7 +1,5 @@
 """RFQ lifecycle: the case (one purchase request's journey), RFQ versions, approvals, audit."""
 
-import hashlib
-import json
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
@@ -12,6 +10,7 @@ from procurement_agent.models.comparison import Comparison, Notification
 from procurement_agent.models.decision import ActionDecision
 from procurement_agent.models.enums import Currency
 from procurement_agent.models.inbound import InboundDocument
+from procurement_agent.models.purchase_order import PurchaseOrder, SupplierSelection, content_hash
 from procurement_agent.models.quote import Quote
 from procurement_agent.models.request import (
     Incoterm,
@@ -40,6 +39,11 @@ class CaseState(StrEnum):
     QUOTES_CLOSED = "QUOTES_CLOSED"
     QUOTES_INSUFFICIENT = "QUOTES_INSUFFICIENT"
     COMPARISON_READY = "COMPARISON_READY"
+    SUPPLIER_SELECTED = "SUPPLIER_SELECTED"
+    PO_PENDING_APPROVAL = "PO_PENDING_APPROVAL"
+    PO_APPROVED = "PO_APPROVED"
+    PO_REJECTED = "PO_REJECTED"
+    PO_SENT = "PO_SENT"
 
 
 class Rfq(StrictModel):
@@ -59,9 +63,7 @@ class Rfq(StrictModel):
 
     def content_hash(self) -> str:
         """SHA-256 of what would be sent. Approval is bound to this exact content."""
-        content = self.model_dump(mode="json", exclude={"author"})
-        canonical = json.dumps(content, sort_keys=True, ensure_ascii=False)
-        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        return content_hash(self, exclude={"author"})
 
 
 class ApprovalDecision(StrEnum):
@@ -109,10 +111,18 @@ class Case(StrictModel):
     quotes: list[Quote] = Field(default_factory=list)
     comparison: Comparison | None = None
     notifications: list[Notification] = Field(default_factory=list)
+    # Phase 5: the buyer's choice, the PO versions (system first, human edits after), approval.
+    selection: SupplierSelection | None = None
+    po_versions: list[PurchaseOrder] = Field(default_factory=list)
+    po_approval: ApprovalRecord | None = None
 
     @property
     def current_rfq(self) -> Rfq | None:
         return self.rfq_versions[-1] if self.rfq_versions else None
+
+    @property
+    def current_po(self) -> PurchaseOrder | None:
+        return self.po_versions[-1] if self.po_versions else None
 
     def current_quotes(self) -> list[Quote]:
         """The latest quote of each supplier, in order of first arrival."""

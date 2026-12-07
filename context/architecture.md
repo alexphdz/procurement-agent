@@ -24,6 +24,7 @@ src/procurement_agent/
 │   ├── decision.py         ActionDecision (action + reasons)
 │   ├── inbound.py          InboundDocument (file converted to text + metadata)
 │   ├── comparison.py       Comparison, ComparisonRow, ReportFormat, Notification
+│   ├── purchase_order.py   SupplierSelection, PurchaseOrder, PoLine, content_hash (shared with Rfq)
 │   ├── quote_extraction.py ExtractedQuote: what the LLM returns from a supplier reply
 │   ├── quote.py            WebhookPayload, Quote, QuotedItem (unit_price), CostLine, QuoteFlag/QuoteIssue
 │   ├── rfq.py              Case (+ quotes, current_quotes), CaseState, Rfq (+ content_hash), ApprovalRecord, AuditEvent
@@ -32,6 +33,7 @@ src/procurement_agent/
 ├── tools/                  The real tools: plain Python functions, same names as in tools.md
 │   ├── intake.py           parse_inbound_message, extract_purchase_request      (Phase 1)
 │   ├── quotes.py           match_quote (RFQ id + invited sender), extract_quote (LLM + normalize)
+│   ├── purchase_order.py   build_purchase_order (code), send_purchase_order (hash check), render_po_message
 │   ├── suppliers.py        load_suppliers, search_suppliers                     (Phase 2)
 │   ├── rfq.py              start_rfq_drafting, search_suppliers_for_case, draft_rfq,
 │   │                       submit_rfq_for_approval, send_rfq (hash check), render_rfq_message
@@ -46,6 +48,7 @@ src/procurement_agent/
 │       ├── extract_purchase_request.md
 │       ├── rfq_agent.md
 │       ├── extract_quote.md
+│       ├── po_cover_message.md
 │       └── simulate_supplier_reply.md   (simulation only)
 ├── rules/                  Deterministic business logic
 │   ├── next_action.py      decide_next_action (5-step rule)
@@ -58,12 +61,16 @@ src/procurement_agent/
 │   ├── intake.py           intake_file (+ replace, on_step progress) → Case + audit; delete_case
 │   ├── approvals.py        HUMAN ONLY: edit_rfq, approve_rfq, reject_rfq (never agent tools)
 │   ├── quotes.py           receive_quote_webhook (match → extract → flag → store → close), close_reception_if_due
+│   ├── selection.py        HUMAN ONLY: select_supplier (reason required unless rank 1)
+│   ├── purchase_order.py   draft_purchase_order (code + LLM cover text), HUMAN: edit/approve/reject PO
 │   ├── pipeline.py         run_pipeline (intake → agent → approval gate), approve_and_send
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
-├── cli.py                  `procure` CLI: run, simulate-replies, quotes, compare, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
+├── cli.py                  `procure` CLI: run, simulate-replies, quotes, compare, select, po, approve-po, reject-po, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
 ├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
-├── reports/                Comparison reports, same tables in every format
-│   ├── comparison_report.py  build_report_tables, write_comparison_reports (configured formats)
+├── reports/                Same tables rendered in every configured format
+│   ├── common.py           Table, ReportTables, format_cell, write_report (renderer registry)
+│   ├── comparison_report.py  comparison tables → write_comparison_reports
+│   ├── purchase_order_report.py  PO tables → write_purchase_order_documents
 │   └── xlsx.py · docx.py · pdf.py   one renderer per format
 ├── simulation/             THE OUTSIDE WORLD, not the agent (sandbox, CLI, evals)
 │   └── suppliers.py        choose_facts (code, seeded, quirks) → write_reply (LLM text) → simulate_replies
@@ -121,3 +128,11 @@ reception closed ──► compare_quotes → FINAL ──► write_comparison_r
                  ──► notification on the case + audit "comparison_ready" ──► COMPARISON_READY
 ```
 No LLM in this phase: comparability, totals, scores, ranking and the summary are code.
+
+## Phase 5 flow: purchase order
+```
+COMPARISON_READY ──⏸ human: select_supplier (reason unless rank 1)──► SUPPLIER_SELECTED
+  draft_purchase_order: build_purchase_order (code) + cover text (one LLM call) ──► PO_PENDING_APPROVAL
+  ⏸ human: approve_and_send_po (approve_po → send_purchase_order, hash checked) | reject_po
+  ──► PO_SENT: outbox email + PO documents (purchase_order_formats)
+```

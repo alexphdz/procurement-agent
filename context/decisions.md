@@ -55,6 +55,13 @@
 - Score: price 70 % (lowest total / total) + lead time 30 % (shortest / lead); total = unit price × RFQ quantity + extra costs. Ties → lower total, then supplier ID.
 - No LLM in the comparison; the summary sentence is a code template.
 
+## Purchase order
+- Supplier selection is human only; any choice other than rank 1 needs a written reason.
+- PO content (number, lines, prices, totals, terms, delivery, cost center) comes from code and the
+  selected quote; a non-comparable quote keeps its quoted terms with warnings for the approver.
+- The LLM writes only the PO cover message. Approval bound to the PO content hash, as for RFQs.
+- PO documents in `purchase_order_formats` (XLSX, DOCX, PDF; default PDF).
+
 ## Out of scope (for now)
 Price breaks/MOQ, production vs transit lead time, per-item award to several suppliers, FX conversion, per-field text evidence.
 

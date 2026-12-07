@@ -11,12 +11,12 @@
 | `draft_rfq(supplier_ids, message_body)` | 2 ✅ | LLM drafts / code structures | Suppliers must come from the search; all other RFQ fields from request + config |
 | `submit_rfq_for_approval()` | 2 ✅ | Deterministic | RFQ_DRAFTING → RFQ_PENDING_APPROVAL |
 | `send_rfq()` | 2 ✅ | Deterministic, NOT an agent tool | Called by code after approval; fails without approval or if content changed (hash) |
-| `ingest_quote(payload)` | 3 | LLM + validation | → `Quote` linked to RFQ + supplier |
-| `get_quote_status(rfq_id)` | 3 | Deterministic | Received count, min/max, deadline |
-| `compare_quotes(rfq_id)` | 4 | Deterministic | Table + scores + non-comparable quotes |
-| `generate_comparison_report(rfq_id, format)` | 4 | Deterministic | XLSX/CSV |
-| `draft_purchase_order(rfq_id, supplier_id)` | 5 | LLM drafts / code structures | Requires a recorded human selection |
-| `send_purchase_order(po_id)` | 5 | Deterministic | Fails if there is no valid approval |
+| `receive_quote_webhook(payload)` | 3 ✅ | LLM + validation, run by code | → `Quote` linked to RFQ + supplier |
+| `quote_status(case)` | 3 ✅ | Deterministic | Received/valid, minimum, deadline (`rules/reception.py`) |
+| `compare_quotes(case)` | 4 ✅ | Deterministic, run by code | Table + scores + non-comparable quotes (`rules/comparison.py`) |
+| `write_comparison_reports(...)` | 4 ✅ | Deterministic, run by code | XLSX/DOCX/PDF per config |
+| `draft_purchase_order(case)` | 5 ✅ | Code builds / LLM writes cover text, NOT an agent tool | Requires a recorded human selection (`workflow/purchase_order.py`) |
+| `send_purchase_order(case)` | 5 ✅ | Deterministic, NOT an agent tool | Fails without approval or if content changed (hash) |
 
 ## Visibility rule
 The agent only receives the tools valid for the request's current state
@@ -27,4 +27,5 @@ The agent only receives the tools valid for the request's current state
 - `normalize_unit(raw)` — `rules/units.py` ✅
 
 ## Human-only actions (never tools) — `workflow/approvals.py`
+- `select_supplier`, `edit_po_message`, `approve_po`, `reject_po` ✅
 - `edit_rfq`, `approve_rfq`, `reject_rfq` ✅ (named human required; approval bound to the content hash)

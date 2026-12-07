@@ -19,7 +19,12 @@ NEXT_STEP_BY_STATE = {
     CaseState.RFQ_SENT: "Waiting for supplier quotes. See: procure outbox {id}",
     CaseState.RECEIVING_QUOTES: "Receiving quotes: procure quotes {id}",
     CaseState.QUOTES_CLOSED: "Reception closed: the comparison is being prepared.",
-    CaseState.COMPARISON_READY: "Comparison ready: review it and choose a supplier (Phase 5).",
+    CaseState.COMPARISON_READY: "Your turn: procure select {id} SUPPLIER --by NAME",
+    CaseState.SUPPLIER_SELECTED: "Supplier chosen: the purchase order is being drafted.",
+    CaseState.PO_PENDING_APPROVAL: "Your turn: procure approve-po {id} --by NAME  (or reject-po)",
+    CaseState.PO_APPROVED: "PO approved but not sent (sending failed?): procure po {id}",
+    CaseState.PO_REJECTED: "Closed: the purchase order was rejected.",
+    CaseState.PO_SENT: "Done: the purchase order was sent to the supplier.",
     CaseState.QUOTES_INSUFFICIENT: "Deadline passed with too few valid quotes: buyer decides.",
 }
 

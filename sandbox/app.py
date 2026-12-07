@@ -18,10 +18,16 @@ from procurement_agent.models.rfq import Case, CaseState
 from procurement_agent.rules.reception import quote_status
 from procurement_agent.simulation.suppliers import load_facts, simulate_replies
 from procurement_agent.store import DEFAULT_RUNTIME_DIR, CaseNotFoundError, CaseStore
-from procurement_agent.tools.rfq import RfqError, render_rfq_message
+from procurement_agent.tools.purchase_order import render_po_message
+from procurement_agent.tools.rfq import render_rfq_message
 from procurement_agent.tools.suppliers import load_suppliers
 from procurement_agent.workflow.approvals import reject_rfq
 from procurement_agent.workflow.pipeline import approve_and_send, run_pipeline
+from procurement_agent.workflow.purchase_order import (
+    approve_and_send_po,
+    reject_po,
+    select_and_draft,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO_DIR = ROOT / "demo" / "requests"
@@ -42,7 +48,13 @@ SENT_STATES = (
     CaseState.QUOTES_CLOSED,
     CaseState.QUOTES_INSUFFICIENT,
     CaseState.COMPARISON_READY,
+    CaseState.SUPPLIER_SELECTED,
+    CaseState.PO_PENDING_APPROVAL,
+    CaseState.PO_APPROVED,
+    CaseState.PO_REJECTED,
+    CaseState.PO_SENT,
 )
+PO_STATES = SENT_STATES[5:]
 MIME = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -67,6 +79,12 @@ AUDIT_EVENTS = {
     "reception_closed": "Quote reception closed: ready to compare.",
     "reception_insufficient": "Deadline passed with too few valid quotes.",
     "comparison_ready": "Final comparison computed, reports written, buyer notified.",
+    "supplier_selected": "The buyer chose the supplier.",
+    "po_drafted": "The purchase order was drafted (content by code, cover text by the LLM).",
+    "po_edited": "The buyer edited the PO message (the system's version is kept).",
+    "po_approved": "The buyer approved the purchase order.",
+    "po_rejected": "The buyer rejected the purchase order.",
+    "po_sent": "The system sent the approved purchase order and wrote its documents.",
 }
 STEP_LABELS = {
     "parse": "Reading the document",
@@ -266,6 +284,13 @@ def case_view(case: Case) -> None:
             render_quotes(case)
         if case.comparison is not None:
             render_comparison(case)
+        if case.state == CaseState.COMPARISON_READY or case.selection:
+            render_selection(case)
+        if case.current_po:
+            render_po(case)
+            render_po_approval(case)
+        if case.state == CaseState.PO_SENT:
+            render_po_sent(case)
     with st.expander("Audit trail (raw)"):
         for event in get_store().read_audit(case.case_id):
             meaning = AUDIT_EVENTS.get(event.event, "")
@@ -339,7 +364,7 @@ def decide(action, case_id: str, name: str, *extra) -> None:
     store = get_store()
     try:
         action(store.load(case_id), name, store, *extra)
-    except RfqError as error:
+    except ValueError as error:  # RfqError and other refusals
         st.session_state.flash = f"Refused: {error}"
         return
     if action is approve_and_send:
@@ -502,6 +527,126 @@ def render_comparison(case: Case) -> None:
             )
 
 
+def render_selection(case: Case) -> None:
+    box = stage(
+        "11. Your choice of supplier",
+        key="selection",
+        raw=case.selection.model_dump(mode="json") if case.selection else None,
+    )
+    if case.selection:
+        s = case.selection
+        rank = f"rank #{s.rank}" if s.rank else "not comparable"
+        box.markdown(
+            f"Chosen **{s.supplier_id}** ({rank}) by **{s.selected_by}** at "
+            f"{s.selected_at:%Y-%m-%d %H:%M}" + (f" — *{s.reason}*" if s.reason else "")
+        )
+        return
+    box.markdown("⏸ **Waiting for your choice.** Nothing happens until you choose.")
+    rows = case.comparison.ranked + case.comparison.not_comparable
+    labels = {
+        r.supplier_id: (
+            f"#{r.rank} · {r.supplier_name} · {r.total:,.2f} {r.currency}"
+            if r.rank
+            else f"not comparable · {r.supplier_name}"
+        )
+        for r in rows
+    }
+    supplier = box.selectbox("Supplier", list(labels), format_func=labels.get, key="choice")
+    name = box.text_input("Your name", key="chooser")
+    reason = box.text_input("Reason (required unless you choose #1)", key="choice_reason")
+    if box.button("Choose and draft the purchase order", type="primary"):
+        st.session_state.select = (case.case_id, supplier, name, reason)
+        st.rerun()
+
+
+def run_selection(case_id: str, supplier: str, name: str, reason: str) -> None:
+    store = get_store()
+    with st.status(f"Drafting the purchase order with {model_name()}...") as status:
+        try:
+            select_and_draft(store.load(case_id), supplier, name, reason, get_llm(), store)
+        except ValueError as error:
+            status.update(label="Refused", state="error")
+            st.session_state.flash = f"Refused: {error}"
+            return
+        status.update(label="Purchase order drafted", state="complete")
+
+
+def render_po(case: Case) -> None:
+    po = case.current_po
+    box = stage(
+        "12. Purchase order (content by code, cover text by the LLM)",
+        key="po",
+        raw=[v.model_dump(mode="json") for v in case.po_versions],
+    )
+    box.markdown(f"**{po.po_number}** · by **{po.author}** · hash `{po.content_hash()[:12]}`")
+    for warning in po.warnings:
+        box.warning(f"Chosen quote was not comparable — {warning.flag}: {warning.detail}")
+    box.dataframe(
+        [
+            {
+                "#": line.rfq_item,
+                "Description": line.description,
+                "Quantity": line.quantity,
+                "Unit": line.unit,
+                "Unit price": line.unit_price,
+                "Line total": line.line_total,
+            }
+            for line in po.lines
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+    box.caption(f"What {po.supplier_name} will receive:")
+    box.code(render_po_message(po), language=None)
+
+
+def render_po_approval(case: Case) -> None:
+    box = stage(
+        "13. Your approval of the purchase order",
+        key="po_approval",
+        raw=case.po_approval.model_dump(mode="json") if case.po_approval else None,
+    )
+    if case.po_approval:
+        a = case.po_approval
+        color = "green" if a.decision == "APPROVED" else "red"
+        box.markdown(
+            f":{color}[**{a.decision}**] by **{a.decided_by}** at "
+            f"{a.decided_at:%Y-%m-%d %H:%M} · hash `{a.content_hash[:12]}`"
+            + (f" · {a.comment}" if a.comment else "")
+        )
+        return
+    box.markdown("⏸ **Waiting for your approval.** The PO is not sent until you approve.")
+    name = box.text_input("Your name", key="po_approver")
+    col1, col2 = box.columns(2)
+    col1.button(
+        "✅ Approve and send PO",
+        type="primary",
+        on_click=decide,
+        args=(approve_and_send_po, case.case_id, name),
+    )
+    comment = col2.text_input("Rejection comment", key="po_reject_comment")
+    col2.button("❌ Reject PO", on_click=decide, args=(reject_po, case.case_id, name, comment))
+
+
+def render_po_sent(case: Case) -> None:
+    po = case.current_po
+    box = stage("14. Purchase order sent (simulated)", key="po_sent")
+    email = get_store().outbox_dir / po.po_number / f"{po.supplier_id}.txt"
+    if email.exists():
+        with box.expander(email.name):
+            st.code(email.read_text(encoding="utf-8"), language=None)
+    documents = sorted((get_store().root / "reports" / case.case_id).glob(f"{po.po_number}.*"))
+    for column, path in zip(box.columns(max(1, len(documents))), documents, strict=False):
+        extension = path.suffix.lstrip(".").lower()
+        column.download_button(
+            f"⬇ PO {extension.upper()}",
+            data=path.read_bytes(),
+            file_name=path.name,
+            mime=MIME.get(extension, "application/octet-stream"),
+            key=f"po-download-{extension}",
+        )
+
+
 # --- Main -------------------------------------------------------------------------------------
 
 st.set_page_config(page_title="Procurement sandbox", page_icon="📦", layout="wide")
@@ -521,6 +666,8 @@ if st.sidebar.button("▶ Run agent", type="primary", disabled=choice is None, w
 
 if st.session_state.get("simulate"):
     run_supplier_simulation(st.session_state.pop("simulate"))
+if st.session_state.get("select"):
+    run_selection(*st.session_state.pop("select"))
 
 flash = st.session_state.pop("flash", None)
 if flash:

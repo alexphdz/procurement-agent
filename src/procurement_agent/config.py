@@ -38,6 +38,7 @@ class BuyerConfig(StrictModel):
     comparison_weights: ComparisonWeights = ComparisonWeights(price=0.7, lead_time=0.3)
     # Report files produced for each final comparison (same content in every format).
     comparison_formats: list[ReportFormat] = Field(default=[ReportFormat.XLSX], min_length=1)
+    purchase_order_formats: list[ReportFormat] = Field(default=[ReportFormat.PDF], min_length=1)
 
     @model_validator(mode="after")
     def _consistent(self) -> "BuyerConfig":

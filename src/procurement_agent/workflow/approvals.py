@@ -24,7 +24,7 @@ def edit_rfq(
 ) -> Case:
     """Add a human version of the RFQ (the agent's proposal is kept). Only while pending."""
     require_state(case, CaseState.RFQ_PENDING_APPROVAL)
-    editor = _named(editor)
+    editor = named_person(editor)
     if supplier_ids is not None:
         check_supplier_selection(supplier_ids, config or load_buyer_config())
     previous = case.current_rfq
@@ -63,7 +63,7 @@ def _decide(
     case: Case, approver: str, store: CaseStore, decision: ApprovalDecision, comment: str | None
 ) -> Case:
     require_state(case, CaseState.RFQ_PENDING_APPROVAL)
-    approver = _named(approver)
+    approver = named_person(approver)
     content_hash = case.current_rfq.content_hash()
     case.approval = ApprovalRecord(
         decision=decision,
@@ -79,7 +79,7 @@ def _decide(
     return case
 
 
-def _named(person: str) -> str:
+def named_person(person: str) -> str:
     """Approvals must name a human; an empty name is treated as no approval."""
     if not person or not person.strip():
         raise RfqError("A named person is required for this action")
