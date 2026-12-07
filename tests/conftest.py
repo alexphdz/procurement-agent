@@ -8,3 +8,5 @@ import pytest
 def llm_settings(monkeypatch):
     monkeypatch.setenv("PROCURE_LLM_MODEL", "test-model")
     monkeypatch.setenv("PROCURE_LLM_MAX_TOKENS", "1000")
+    # Tests never send real email, whatever the local .env says.
+    monkeypatch.setenv("PROCURE_EMAIL_MODE", "simulated")

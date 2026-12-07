@@ -107,6 +107,8 @@ class Case(StrictModel):
     # The agent's tool calls while drafting, in order, and its final message.
     agent_trajectory: list[ToolCall] = Field(default_factory=list)
     agent_note: str | None = None
+    # Reply-address tokens given to each invited supplier when the RFQ was sent: token → supplier.
+    reply_tokens: dict[str, str] = Field(default_factory=dict)
     # Every supplier reply received, in arrival order (history kept).
     quotes: list[Quote] = Field(default_factory=list)
     comparison: Comparison | None = None

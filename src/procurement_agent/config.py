@@ -1,5 +1,7 @@
 import json
+import os
 import re
+from enum import StrEnum
 from pathlib import Path
 
 from pydantic import Field, model_validator
@@ -22,6 +24,34 @@ class ComparisonWeights(StrictModel):
         return self
 
 
+class EmailMode(StrEnum):
+    SIMULATED = "simulated"  # outbox files only, no network (tests, offline sandbox)
+    MAILGUN = "mailgun"  # real delivery through the Mailgun API
+
+
+class EmailSettings(StrictModel):
+    """Our email addresses and the test-phase safety rails. See docs/email-setup.md."""
+
+    mode: EmailMode = EmailMode.SIMULATED  # overridden by PROCURE_EMAIL_MODE in .env
+    address_domain: str = NonEmptyStr
+    address_prefix: str = NonEmptyStr  # all our addresses start with it (shared Mailgun route)
+    buyer_mailbox: str = NonEmptyStr  # local part of the buyer's address, e.g. pa-alexis
+    buyer_display_name: str = NonEmptyStr
+    # Test phase: real emails may only go to these addresses.
+    allowed_recipients: list[str] = Field(default_factory=list)
+    # Test phase: fictitious suppliers' emails are replaced by these inboxes (stable rule).
+    test_supplier_inboxes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "EmailSettings":
+        if not self.buyer_mailbox.startswith(self.address_prefix):
+            raise ValueError("buyer_mailbox must start with address_prefix")
+        missing = sorted(set(self.test_supplier_inboxes) - set(self.allowed_recipients))
+        if missing:
+            raise ValueError(f"test_supplier_inboxes must be allowed recipients: {missing}")
+        return self
+
+
 class BuyerConfig(StrictModel):
     """Buyer-side settings used to build RFQs. Never taken from the LLM."""
 
@@ -39,6 +69,7 @@ class BuyerConfig(StrictModel):
     # Report files produced for each final comparison (same content in every format).
     comparison_formats: list[ReportFormat] = Field(default=[ReportFormat.XLSX], min_length=1)
     purchase_order_formats: list[ReportFormat] = Field(default=[ReportFormat.PDF], min_length=1)
+    email: EmailSettings
 
     @model_validator(mode="after")
     def _consistent(self) -> "BuyerConfig":
@@ -66,4 +97,13 @@ def _words(text: str) -> set[str]:
 
 
 def load_buyer_config(path: Path = DEFAULT_BUYER_CONFIG_PATH) -> BuyerConfig:
-    return BuyerConfig.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    """Load the config; PROCURE_EMAIL_MODE (from .env) overrides email.mode, so the repo stays
+    'simulated' and real sending is switched on locally."""
+    from dotenv import load_dotenv
+
+    load_dotenv()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    mode = os.environ.get("PROCURE_EMAIL_MODE", "").strip()
+    if mode:
+        data.setdefault("email", {})["mode"] = mode
+    return BuyerConfig.model_validate(data)

@@ -48,5 +48,22 @@
   "min_quotes": 2,
   "comparison_weights": {"price": 0.7, "lead_time": 0.3},
   "comparison_formats": ["XLSX"],
-  "purchase_order_formats": ["PDF"]
+  "purchase_order_formats": ["PDF"],
+  "email": {
+    "mode": "simulated",
+    "address_domain": "quoly.app",
+    "address_prefix": "pa-",
+    "buyer_mailbox": "pa-alexis",
+    "buyer_display_name": "Alexis — Demo Manufacturing",
+    "allowed_recipients": [
+      "codeandalex+sup1@gmail.com",
+      "codeandalex+sup2@gmail.com",
+      "codeandalex+sup3@gmail.com"
+    ],
+    "test_supplier_inboxes": [
+      "codeandalex+sup1@gmail.com",
+      "codeandalex+sup2@gmail.com",
+      "codeandalex+sup3@gmail.com"
+    ]
+  }
 }

@@ -24,6 +24,10 @@ class WebhookPayload(StrictModel):
     body: str
     attachments: list[Attachment] = Field(default_factory=list)
     received_at: datetime
+    # Real email (Phase 6): envelope recipient and threading headers, when known.
+    recipient: str | None = None
+    message_id: str | None = None
+    in_reply_to: str | None = None
 
 
 class QuoteStatus(StrEnum):
