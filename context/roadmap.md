@@ -25,4 +25,8 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
 - **Reject with feedback**: the buyer rejects with comments and the agent redrafts (today reject is terminal).
 - **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
+- **Model gateway (AI cost tracking)**: a single layer for every LLM call that records tokens,
+  cost, latency and model per call, tagged by case, stage (intake, RFQ agent, …) and eval run;
+  cost per completed request and per phase; budgets/alerts; later model routing and fallback.
+  Entry point already centralized in `llm/client.py` (the only module calling the API).
 - FX conversion, price breaks/MOQ, per-item award, per-field text evidence.
