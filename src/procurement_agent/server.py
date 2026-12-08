@@ -124,6 +124,9 @@ def create_app(
             background.add_task(process_inbound, result, case_store, cfg, get_llm())
         return {"status": result.status, "detail": result.detail}
 
+    from procurement_agent.web.api import install
+
+    install(app, get_store, lambda: config or load_buyer_config(), get_llm)
     return app
 
 

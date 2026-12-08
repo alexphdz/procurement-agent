@@ -1,0 +1,337 @@
+"""Buyer UI backend: JSON endpoints under /api and the page under /app.
+
+Reads come straight from the store. Human gates (approve, reject, choose) are decided in the
+request with the same workflow functions and rules as the CLI; refusals come back as 409 with
+the reason. Slow work (reading a request, the agent, sending, drafting the PO, simulated
+suppliers) runs in background jobs that the board shows live."""
+
+import re
+import uuid
+from collections.abc import Callable
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, BackgroundTasks, FastAPI, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from procurement_agent.config import BuyerConfig, EmailMode
+from procurement_agent.llm.client import LLM
+from procurement_agent.llm.usage import UsageLog, summarize
+from procurement_agent.mail.addresses import buyer_address
+from procurement_agent.models import InboundDocument
+from procurement_agent.models.rfq import Case, ToolCall
+from procurement_agent.store import CaseStore
+from procurement_agent.tools.rfq import RfqError
+from procurement_agent.tools.suppliers import load_suppliers
+from procurement_agent.web import views
+from procurement_agent.workflow.jobs import Job, JobTracker, busy_cases
+
+STATIC = Path(__file__).parent / "static"
+UPLOAD_TYPES = {".txt", ".eml", ".pdf", ".xlsx", ".json"}
+TOOL_WORDS = {
+    "search_suppliers": "Agent: searching suppliers",
+    "draft_rfq": "Agent: drafting the RFQ",
+    "submit_rfq_for_approval": "Agent: submitting for your approval",
+}
+
+
+class Decision(BaseModel):
+    reason: str | None = None
+
+
+class Choice(BaseModel):
+    supplier_id: str
+    reason: str | None = None
+
+
+def install(
+    app: FastAPI,
+    get_store: Callable[[], CaseStore],
+    get_config: Callable[[], BuyerConfig],
+    get_llm: Callable[[], LLM],
+    today: Callable[[], date] = date.today,
+) -> None:
+    api = APIRouter(prefix="/api")
+
+    def buyer(config: BuyerConfig) -> str:
+        return config.email.buyer_display_name.split(" — ")[0].strip()
+
+    def load(store: CaseStore, case_id: str) -> Case:
+        if not store.exists(case_id):
+            raise HTTPException(404, f"Case {case_id} not found")
+        return store.load(case_id)
+
+    def working(store: CaseStore) -> tuple[dict[str, str], list[Job]]:
+        """case_id → what is happening now; plus jobs not yet attached to a case."""
+        labels = {case_id: "Processing" for case_id in busy_cases(store)}
+        incoming = []
+        for job in JobTracker(store).active():
+            if job.case_id:
+                labels[job.case_id] = job.label
+            else:
+                incoming.append(job)
+        return labels, incoming
+
+    # --- Reads ----------------------------------------------------------------------------
+
+    @api.get("/board")
+    def board() -> dict[str, Any]:
+        store, config, now = get_store(), get_config(), datetime.now(UTC)
+        labels, incoming = working(store)
+        cards = [views.card(c, today(), labels.get(c.case_id)) for c in store.list_cases()]
+        cards.sort(key=lambda c: c["created_at"], reverse=True)
+        events = [e for e in store.read_audit() if e.event != "case_deleted"]
+        usage = [
+            r for r in UsageLog(store.root / "usage.jsonl").read() if views.is_today(r["at"], now)
+        ]
+        return {
+            "columns": [{"key": k, "label": label} for k, label in views.COLUMNS],
+            "cards": cards,
+            "needs_you": [c for c in reversed(cards) if c["action"]],
+            "incoming": [
+                {"id": j.id, "label": j.label, "started_at": j.started_at} for j in incoming
+            ],
+            "activity": [views.describe(e) for e in reversed(events[-40:])],
+            "mode": str(config.email.mode),
+            "buyer": buyer(config),
+            "buyer_address": buyer_address(config.email),
+            "ai_cost_today": summarize(usage)["cost_usd"],
+        }
+
+    @api.get("/cases/{case_id}")
+    def case_detail(case_id: str) -> dict[str, Any]:
+        store = get_store()
+        case = load(store, case_id)
+        labels, _ = working(store)
+        busy = labels.get(case_id)
+        suppliers = {s.id: s.name for s in load_suppliers()}
+        folder = store.root / "reports" / case_id
+        files = sorted(p.name for p in folder.iterdir() if p.is_file()) if folder.exists() else []
+        return {
+            "card": views.card(case, today(), busy),
+            "steps": views.steps(case, busy is not None),
+            "case": case.model_dump(mode="json"),
+            "suppliers": suppliers,
+            "timeline": [views.describe(e) for e in store.read_audit(case_id)],
+            "cost": summarize(UsageLog(store.root / "usage.jsonl").read(), case_id=case_id),
+            "files": files,
+        }
+
+    @api.get("/cases/{case_id}/files/{name}")
+    def case_file(case_id: str, name: str) -> FileResponse:
+        folder = (get_store().root / "reports" / case_id).resolve()
+        path = (folder / name).resolve()
+        if path.parent != folder or not path.is_file():
+            raise HTTPException(404, "File not found")
+        return FileResponse(path, filename=name)
+
+    # --- New request ----------------------------------------------------------------------
+
+    @api.post("/requests")
+    async def new_request(
+        background: BackgroundTasks,
+        text: str = Form(default=""),
+        file: UploadFile | None = None,
+    ) -> dict[str, str]:
+        store = get_store()
+        if file is not None and file.filename:
+            suffix = Path(file.filename).suffix.lower()
+            if suffix not in UPLOAD_TYPES:
+                raise HTTPException(400, f"Unsupported file type {suffix or '(none)'}")
+            folder = store.root / "uploads"
+            folder.mkdir(parents=True, exist_ok=True)
+            safe = re.sub(r"[^A-Za-z0-9._-]", "_", Path(file.filename).name)
+            path = folder / f"{uuid.uuid4().hex[:8]}_{safe}"
+            path.write_bytes(await file.read())
+            source, read = file.filename, lambda: _parse(path)
+        elif text.strip():
+            doc = InboundDocument(source_format="txt", file_name="pasted text", text=text)
+            source, read = "pasted text", lambda: doc
+        else:
+            raise HTTPException(400, "Attach a file or paste the request text")
+        tracker = JobTracker(store)
+        job = Job(label=f"Reading {source}")
+        background.add_task(_run_request, tracker, job, read, source)
+        tracker.write(job)  # visible on the board right away
+        return {"job_id": job.id}
+
+    def _run_request(tracker: JobTracker, job: Job, read, source: str) -> None:
+        from procurement_agent.workflow.follow_ups import route_document
+
+        store, config = tracker.store, get_config()
+        with _resume(tracker, job):
+
+            def on_case(case: Case) -> None:
+                tracker.update(job, label="The agent is working on it", case_id=case.case_id)
+
+            def on_tool(call: ToolCall) -> None:
+                tracker.update(job, label=TOOL_WORDS.get(call.tool, f"Agent: {call.tool}"))
+
+            route_document(
+                read(),
+                get_llm(),
+                store,
+                config,
+                today(),
+                source=f"UI: {source}",
+                on_case=on_case,
+                on_tool_call=on_tool,
+            )
+
+    # --- Human gates ----------------------------------------------------------------------
+
+    @api.post("/cases/{case_id}/approve-rfq")
+    def approve_rfq(case_id: str, background: BackgroundTasks) -> dict[str, str]:
+        from procurement_agent.workflow.approvals import approve_rfq as approve
+
+        store, config = get_store(), get_config()
+        _gate(lambda: approve(load(store, case_id), buyer(config), store))
+        _background(
+            background,
+            store,
+            case_id,
+            "Sending the RFQ",
+            lambda job, t: _send_rfq(case_id, store, config, job, t),
+        )
+        return {"status": "approved"}
+
+    def _send_rfq(case_id, store, config, job, tracker) -> None:
+        from procurement_agent.simulation.suppliers import simulate_replies
+        from procurement_agent.tools.rfq import send_rfq
+
+        send_rfq(store.load(case_id), store, config)
+        if config.email.mode == EmailMode.SIMULATED:  # demo: suppliers reply by themselves
+            suppliers = {s.id: s.name for s in load_suppliers()}
+            tracker.update(job, label="Suppliers are replying (simulated)")
+            simulate_replies(
+                case_id,
+                get_llm(),
+                store,
+                config,
+                on_reply=lambda reply: tracker.update(
+                    job,
+                    label=f"{suppliers.get(reply.facts.supplier_id, 'Supplier')}"
+                    f" {'replied' if reply.payload else 'did not reply'}",
+                ),
+            )
+
+    @api.post("/cases/{case_id}/reject-rfq")
+    def reject_rfq(case_id: str, body: Decision) -> dict[str, str]:
+        from procurement_agent.workflow.approvals import reject_rfq as reject
+
+        store, config = get_store(), get_config()
+        _gate(lambda: reject(load(store, case_id), buyer(config), store, body.reason))
+        return {"status": "rejected"}
+
+    @api.post("/cases/{case_id}/choose")
+    def choose(case_id: str, body: Choice, background: BackgroundTasks) -> dict[str, str]:
+        from procurement_agent.workflow.purchase_order import draft_purchase_order
+        from procurement_agent.workflow.selection import select_supplier
+
+        store, config = get_store(), get_config()
+        _gate(
+            lambda: select_supplier(
+                load(store, case_id), body.supplier_id, buyer(config), body.reason, store
+            )
+        )
+        _background(
+            background,
+            store,
+            case_id,
+            "Drafting the purchase order",
+            lambda job, t: draft_purchase_order(store.load(case_id), get_llm(), store),
+        )
+        return {"status": "chosen"}
+
+    @api.post("/cases/{case_id}/approve-po")
+    def approve_po(case_id: str, background: BackgroundTasks) -> dict[str, str]:
+        from procurement_agent.tools.purchase_order import send_purchase_order
+        from procurement_agent.workflow.purchase_order import approve_po as approve
+
+        store, config = get_store(), get_config()
+        _gate(lambda: approve(load(store, case_id), buyer(config), store))
+        _background(
+            background,
+            store,
+            case_id,
+            "Sending the purchase order",
+            lambda job, t: send_purchase_order(store.load(case_id), store, config),
+        )
+        return {"status": "approved"}
+
+    @api.post("/cases/{case_id}/reject-po")
+    def reject_po(case_id: str, body: Decision) -> dict[str, str]:
+        from procurement_agent.workflow.purchase_order import reject_po as reject
+
+        store, config = get_store(), get_config()
+        _gate(lambda: reject(load(store, case_id), buyer(config), store, body.reason))
+        return {"status": "rejected"}
+
+    app.include_router(api)
+
+    @app.get("/app", include_in_schema=False)
+    def page() -> FileResponse:
+        return FileResponse(STATIC / "index.html")
+
+    app.mount("/app/static", StaticFiles(directory=STATIC), name="static")
+
+
+def _parse(path: Path) -> InboundDocument:
+    from procurement_agent.tools.intake import parse_inbound_message
+
+    return parse_inbound_message(path)
+
+
+def _gate(action: Callable[[], Any]) -> None:
+    """A human decision: a refusal by the rules is a 409 with the reason, not a server error."""
+    try:
+        action()
+    except RfqError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+def _background(
+    background: BackgroundTasks,
+    store: CaseStore,
+    case_id: str,
+    label: str,
+    work: Callable[[Job, JobTracker], Any],
+) -> None:
+    tracker = JobTracker(store)
+    job = Job(label=label, case_id=case_id)
+    tracker.write(job)  # the case shows "working" as soon as the buyer clicks
+
+    def run() -> None:
+        with _resume(tracker, job):
+            work(job, tracker)
+
+    background.add_task(run)
+
+
+class _resume:
+    """Like JobTracker.track for a job already written: failures go to the audit (and the
+    activity feed) instead of being lost in a background thread."""
+
+    def __init__(self, tracker: JobTracker, job: Job):
+        self.tracker, self.job = tracker, job
+
+    def __enter__(self) -> Job:
+        return self.job
+
+    def __exit__(self, kind, error, traceback) -> bool:
+        from procurement_agent.models.rfq import AuditEvent
+
+        (self.tracker.folder / f"{self.job.id}.json").unlink(missing_ok=True)
+        if error is not None:
+            self.tracker.store.append_audit(
+                AuditEvent(
+                    case_id=self.job.case_id or "system",
+                    actor="system",
+                    event="job_failed",
+                    details={"job": self.job.label, "error": str(error).splitlines()[0][:300]},
+                )
+            )
+        return True  # handled: recorded for the buyer

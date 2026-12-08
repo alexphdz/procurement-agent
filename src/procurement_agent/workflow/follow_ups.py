@@ -2,6 +2,7 @@
 what may change: before the RFQ is sent corrections are applied (and a pending draft is redone),
 after that nothing changes automatically and the buyer is alerted."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -21,7 +22,7 @@ from procurement_agent.models.follow_up import (
     FollowUpStatus,
 )
 from procurement_agent.models.request import PurchaseRequest
-from procurement_agent.models.rfq import Case, CaseState, utc_now
+from procurement_agent.models.rfq import Case, CaseState, ToolCall, utc_now
 from procurement_agent.rules.follow_ups import BEFORE_RFQ_SENT, find_referenced_cases
 from procurement_agent.rules.guards import clean_for_prompt, number_in_text
 from procurement_agent.rules.next_action import decide_next_action
@@ -48,15 +49,19 @@ def route_document(
     config: BuyerConfig,
     today: date,
     source: str = "",
+    on_case: Callable[[Case], None] = lambda case: None,
+    on_tool_call: Callable[[ToolCall], None] = lambda call: None,
 ) -> RouteOutcome:
-    """A document that names exactly one existing case is a follow-up; otherwise a new request."""
+    """A document that names exactly one existing case is a follow-up; otherwise a new request.
+    `on_case` is called as soon as the case is known."""
     from procurement_agent.workflow.pipeline import run_document_pipeline
 
     referenced = find_referenced_cases(doc.text, [c.case_id for c in store.list_cases()])
     if len(referenced) == 1:
+        on_case(store.load(referenced[0]))
         record = handle_follow_up(referenced[0], doc, llm, store, config, today, source)
         return RouteOutcome(store.load(referenced[0]), record)
-    result = run_document_pipeline(doc, llm, store, config, today, source)
+    result = run_document_pipeline(doc, llm, store, config, today, source, on_case, on_tool_call)
     return RouteOutcome(result.case, error=result.error)
 
 

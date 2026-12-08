@@ -32,3 +32,4 @@ runtime/
 
 # --- Local examples (not committed) ---
 resources/
+.playwright-mcp/

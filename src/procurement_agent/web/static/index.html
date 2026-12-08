@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Procurement agent</title>
+  <link rel="stylesheet" href="/app/static/app.css?v=1">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">Procurement agent</a>
+    <span id="live" class="live" title="Live: refreshes every 2 seconds"><i></i><span>live</span></span>
+    <span id="mode" class="badge"></span>
+    <span class="spacer"></span>
+    <span id="ai-cost" class="muted small"></span>
+    <button id="new-request" class="btn primary">+ New request</button>
+  </header>
+
+  <main id="view"></main>
+
+  <dialog id="request-dialog">
+    <form id="request-form" method="dialog">
+      <h2>New purchase request</h2>
+      <p class="muted small">The agent reads it, decides what to do and drafts the RFQ. Requests
+        sent by email appear on the board by themselves.</p>
+      <label class="drop" id="drop">
+        <input type="file" name="file" accept=".txt,.eml,.pdf,.xlsx,.json">
+        <span id="drop-text"><b>Drop a file</b> or click to choose (TXT, EML, PDF, XLSX, JSON)</span>
+      </label>
+      <div class="or">or paste the text</div>
+      <textarea name="text" rows="6" placeholder="Hi Purchasing, we need 40 boxes of nitrile gloves size M for Monterrey / Plant 02 by…"></textarea>
+      <p id="request-error" class="error" hidden></p>
+      <div class="row end">
+        <button type="button" class="btn" id="request-cancel">Cancel</button>
+        <button type="submit" class="btn primary" value="send">Send to the agent</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts"></div>
+  <script src="/app/static/app.js?v=1"></script>
+</body>
+</html>

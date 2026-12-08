@@ -1,0 +1,218 @@
+"""Phase 13: buyer UI backend (board, case view, new request, human gates, live work)."""
+
+from datetime import UTC, date, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+from test_comparison_workflow import SUP_026, SUP_029, _receive, sent_case  # noqa: F401
+from test_pipeline import AGENT_TURNS, FakeLLM, _extracted
+
+from procurement_agent.config import load_buyer_config
+from procurement_agent.models import ActionDecision, NextAction, PurchaseRequest
+from procurement_agent.models.rfq import Case, CaseState
+from procurement_agent.server import create_app
+from procurement_agent.store import CaseStore
+from procurement_agent.web import views
+from procurement_agent.workflow.jobs import Job, JobTracker, busy_cases
+
+TODAY = date(2026, 12, 4)
+
+
+@pytest.fixture
+def store(tmp_path):
+    return CaseStore(tmp_path)
+
+
+def _client(store, llm=None):
+    app = create_app(
+        store=store,
+        config=load_buyer_config(),
+        llm_factory=lambda: llm or FakeLLM(_extracted(), list(AGENT_TURNS)),
+    )
+    return TestClient(app)
+
+
+# --- Board and new request -------------------------------------------------------------------
+
+
+def test_empty_board_has_the_columns_and_the_page_is_served(store):
+    client = _client(store)
+    board = client.get("/api/board").json()
+    assert [c["key"] for c in board["columns"]] == [
+        "request",
+        "rfq",
+        "quotes",
+        "comparison",
+        "po",
+        "done",
+    ]
+    assert board["cards"] == [] and board["mode"] == "simulated"
+    assert "<html" in client.get("/app").text.lower()
+
+
+def test_pasted_request_becomes_a_case_waiting_for_approval(store):
+    client = _client(store)
+    assert client.post("/api/requests", data={"text": "Need 40 boxes of gloves"}).status_code == 200
+    board = client.get("/api/board").json()  # background work already ran (TestClient)
+    card = board["cards"][0]
+    assert (card["case_id"], card["column"], card["action"]) == ("PR-26-9001", "rfq", "approve_rfq")
+    assert board["needs_you"][0]["case_id"] == "PR-26-9001"
+    assert board["incoming"] == [] and not card["busy"]  # the job is over
+    assert board["activity"][-1]["text"] == "New request"
+
+
+def test_uploaded_file_is_read_and_unsupported_types_refused(store):
+    client = _client(store)
+    files = {"file": ("request.txt", b"Need 40 boxes of gloves", "text/plain")}
+    assert client.post("/api/requests", files=files).status_code == 200
+    assert store.exists("PR-26-9001")
+    bad = {"file": ("virus.exe", b"MZ", "application/octet-stream")}
+    assert client.post("/api/requests", files=bad).status_code == 400
+    assert client.post("/api/requests", data={"text": "  "}).status_code == 400
+
+
+def test_a_failed_job_shows_up_in_the_activity_feed(store):
+    class Broken(FakeLLM):
+        def extract(self, *args):
+            raise RuntimeError("model unavailable")
+
+    client = _client(store, Broken(None))
+    client.post("/api/requests", data={"text": "Need gloves"})
+    activity = client.get("/api/board").json()["activity"]
+    assert activity[0]["text"] == "Background work failed" and activity[0]["problem"]
+    assert "model unavailable" in activity[0]["detail"]
+
+
+# --- Human gates -------------------------------------------------------------------------------
+
+
+def _pending(store):
+    _client(store).post("/api/requests", data={"text": "Need 40 boxes of gloves"})
+    return store.load("PR-26-9001")
+
+
+def test_approving_the_rfq_sends_it_and_suppliers_reply_in_demo_mode(store, monkeypatch):
+    replied = []
+    monkeypatch.setattr(
+        "procurement_agent.simulation.suppliers.simulate_replies",
+        lambda case_id, *a, **k: replied.append(case_id),
+    )
+    _pending(store)
+    client = _client(store)
+    assert client.post("/api/cases/PR-26-9001/approve-rfq").status_code == 200
+    case = store.load("PR-26-9001")
+    assert case.state == CaseState.RFQ_SENT and case.approval.decided_by == "Alexis"
+    assert replied == ["PR-26-9001"]
+    again = client.post("/api/cases/PR-26-9001/approve-rfq")
+    assert again.status_code == 409 and "RFQ_PENDING_APPROVAL" in again.json()["detail"]
+
+
+def test_rejecting_the_rfq_records_the_reason(store):
+    _pending(store)
+    response = _client(store).post(
+        "/api/cases/PR-26-9001/reject-rfq", json={"reason": "Wrong suppliers"}
+    )
+    assert response.status_code == 200
+    case = store.load("PR-26-9001")
+    assert case.state == CaseState.RFQ_REJECTED and case.approval.comment == "Wrong suppliers"
+
+
+def test_choosing_rank_two_without_a_reason_is_refused(store, sent_case):  # noqa: F811
+    _receive(store, SUP_026, price="250")
+    _receive(store, SUP_029, price="240")  # rank 1
+    client = _client(store)
+    refused = client.post("/api/cases/PR-26-9001/choose", json={"supplier_id": "SUP-026"})
+    assert refused.status_code == 409 and "reason is required" in refused.json()["detail"]
+
+
+def test_unknown_case_is_404_and_files_cannot_escape_the_case_folder(store):
+    client = _client(store)
+    assert client.get("/api/cases/PR-NOPE").status_code == 404
+    (store.root / "secret.txt").write_text("x")
+    assert client.get("/api/cases/PR-1/files/..%2Fsecret.txt").status_code == 404
+
+
+def test_case_view_has_steps_timeline_and_files(store, sent_case):  # noqa: F811
+    _receive(store, SUP_026, price="250")
+    _receive(store, SUP_029, price="240")
+    detail = _client(store).get("/api/cases/PR-26-9001").json()
+    assert detail["card"]["action"] == "choose_supplier"
+    assert [s["status"] for s in detail["steps"]][:7] == ["done"] * 6 + ["current"]
+    assert any(e["text"] == "Comparison ready" for e in detail["timeline"])
+    assert detail["files"] and detail["files"][0].endswith(".xlsx")
+    assert (
+        _client(store).get(f"/api/cases/PR-26-9001/files/{detail['files'][0]}").status_code == 200
+    )
+
+
+# --- Live work ---------------------------------------------------------------------------------
+
+
+def test_case_lock_marks_the_case_busy_while_held(store):
+    with store.lock("PR-1"):
+        assert busy_cases(store) == {"PR-1"}
+    assert busy_cases(store) == set()
+
+
+def test_jobs_are_shown_while_running_and_attach_to_their_case(store):
+    tracker = JobTracker(store)
+    with tracker.track("Reading request.txt") as job:
+        assert [j.label for j in tracker.active()] == ["Reading request.txt"]
+        tracker.update(job, label="Agent: searching suppliers", case_id="PR-1")
+        assert tracker.active()[0].case_id == "PR-1"
+    assert tracker.active() == []
+
+
+def test_stale_jobs_from_a_crashed_server_are_ignored(store):
+    tracker = JobTracker(store)
+    tracker.write(Job(label="old", started_at="2026-01-01T00:00:00+00:00"))
+    assert tracker.active() == []
+
+
+# --- Views -------------------------------------------------------------------------------------
+
+
+def _case(action=NextAction.RFQ, state=CaseState.INTAKE_DONE) -> Case:
+    request = PurchaseRequest.model_validate(
+        {
+            "source_format": "txt",
+            "request_id": "PR-1",
+            "requisition_approval": "APPROVED",
+            "items": [{"description": "Gloves", "quantity": 1, "unit": "BOX"}],
+        }
+    )
+    return Case(
+        case_id="PR-1",
+        created_at=datetime(2026, 12, 1, tzinfo=UTC),
+        purchase_request=request,
+        decision=ActionDecision(action=action),
+        state=state,
+    )
+
+
+@pytest.mark.parametrize(
+    ("action", "column", "attention"),
+    [
+        (NextAction.DO_NOT_SOURCE, "done", False),
+        (NextAction.CLARIFY, "request", True),
+        (NextAction.HOLD_FOR_APPROVAL, "request", True),
+    ],
+)
+def test_requests_that_stop_after_intake(action, column, attention):
+    card = views.card(_case(action), TODAY)
+    assert (card["column"], card["attention"], card["action"]) == (column, attention, None)
+    assert views.steps(_case(action))[0]["status"] == "stopped"
+
+
+def test_an_agent_that_stopped_is_flagged_but_a_working_one_is_not():
+    stuck = _case(state=CaseState.RFQ_DRAFTING)
+    assert views.card(stuck, TODAY)["attention"]
+    working = views.card(stuck, TODAY, busy_label="Agent: drafting the RFQ")
+    assert working["busy"] and not working["attention"]
+    assert views.steps(stuck, busy=True)[1]["status"] == "working"
+
+
+def test_deadline_words():
+    assert views.deadline_text(date(2026, 12, 9), TODAY) == "closes in 5 days"
+    assert views.deadline_text(TODAY, TODAY) == "closes today"
+    assert views.deadline_text(date(2026, 12, 1), TODAY) == "deadline passed"

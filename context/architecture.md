@@ -196,3 +196,10 @@ nothing changes and the buyer is notified. Corrected numbers must be written in 
 `workflow/deadlines.check_deadlines` closes quote reception of every case in RFQ_SENT /
 RECEIVING_QUOTES whose response deadline has passed (existing closing rule, under the case lock).
 `procure serve` runs it every `deadline_check_minutes`; `procure check-deadlines` runs it once.
+
+## Phase 13: buyer UI
+`procure serve` also serves the buyer app at `/app` (plain HTML/CSS/JS in `web/static/`, no build)
+and its JSON API at `/api` (`web/api.py`). `web/views.py` derives what the buyer sees (column,
+status in words, next step, progress steps, activity text). Human gates call the same workflow
+functions as the CLI; slow work runs in background jobs. Live work: `workflow/jobs.py`
+(job files in runtime/jobs/ + `.busy` markers written by `CaseStore.lock`). The page polls every 2 s.

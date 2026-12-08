@@ -51,11 +51,14 @@ class CaseStore:
         two events on the same case never overwrite each other. Other cases are not blocked."""
         path = self.root / "locks" / f"{case_id}.lock"
         path.parent.mkdir(parents=True, exist_ok=True)
+        busy = path.with_suffix(".busy")  # "being processed" marker for the buyer UI
         with path.open("w") as handle:
             fcntl.flock(handle, fcntl.LOCK_EX)
+            busy.touch()
             try:
                 yield
             finally:
+                busy.unlink(missing_ok=True)
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
     def delete(self, case_id: str) -> None:

@@ -153,22 +153,36 @@ def process_inbound(result: InboundResult, store: CaseStore, config: BuyerConfig
     """The slow part. A reply address (with token) goes to the quote workflow; a plain email to
     the buyer address from an allowed requester starts the purchase-request pipeline."""
 
+    from procurement_agent.workflow.jobs import JobTracker
+
     if result.status != "stored":
         return
+    tracker = JobTracker(store)  # the buyer UI shows the email being processed
     try:
-        _process(result, store, config, llm)
+        with tracker.track(f"Reading email from {result.payload.from_email}") as job:
+
+            def on_case(case) -> None:
+                tracker.update(job, label="Working on the request", case_id=case.case_id)
+
+            _process(result, store, config, llm, on_case)
     except Exception as error:  # never lose a message silently: the reason goes to the inbox
         result.status = "failed"
         result.detail = f"{type(error).__name__}: {error}"
         _update_status(result)
 
 
-def _process(result: InboundResult, store: CaseStore, config: BuyerConfig, llm: LLM) -> None:
+def _process(
+    result: InboundResult,
+    store: CaseStore,
+    config: BuyerConfig,
+    llm: LLM,
+    on_case: Callable = lambda case: None,
+) -> None:
     from procurement_agent.workflow.quotes import receive_quote_webhook
 
     if result.token is None:
         if result.mailbox == config.email.buyer_mailbox.casefold():
-            _process_buyer_message(result, store, config, llm)
+            _process_buyer_message(result, store, config, llm, on_case)
         return
     receipt = receive_quote_webhook(
         result.payload, llm, store, config, now=result.payload.received_at
@@ -246,7 +260,11 @@ def document_from_payload(payload: WebhookPayload) -> InboundDocument:
 
 
 def _process_buyer_message(
-    result: InboundResult, store: CaseStore, config: BuyerConfig, llm: LLM
+    result: InboundResult,
+    store: CaseStore,
+    config: BuyerConfig,
+    llm: LLM,
+    on_case: Callable = lambda case: None,
 ) -> None:
     from procurement_agent.mail.senders import was_sent_by_us
     from procurement_agent.tools.intake import ExtractionError
@@ -268,6 +286,7 @@ def _process_buyer_message(
                 config,
                 today=payload.received_at.date(),
                 source=f"email from {payload.from_email}",
+                on_case=on_case,
             )
         except CaseExistsError as error:
             result.status, result.detail = (

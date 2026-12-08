@@ -45,10 +45,14 @@ def run_document_pipeline(
     config: BuyerConfig,
     today: date,
     source: str = "",
+    on_case: Callable[[Case], None] = lambda case: None,
+    on_tool_call: Callable[[ToolCall], None] = lambda call: None,
 ) -> PipelineResult:
-    """Same as run_pipeline, for a document that did not come from a file (an email)."""
+    """Same as run_pipeline, for a document that did not come from a file (an email).
+    `on_case` is called once the case exists (before the agent starts)."""
     case = intake_document(doc, llm, store, source=source)
-    return _continue_with_agent(case, llm, store, config, today)
+    on_case(case)
+    return _continue_with_agent(case, llm, store, config, today, on_tool_call=on_tool_call)
 
 
 def _continue_with_agent(

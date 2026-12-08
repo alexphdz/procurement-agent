@@ -35,6 +35,9 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Purchase requests by email ✅ 2026-12-08**: allowed requesters, replies recognized, `procure reprocess`.
 - **Real email (test phase) ✅ 2026-12-08**: Mailgun on `quoly.app` (shared with Quoly, addresses prefixed `pa-`), sending via API, a forwarding rule `pa-*@quoly.app` → signed webhook (FastAPI) through a tunnel, per-RFQ reply address with a random token, recipient allowlist, Message-Id dedup. Setup guide: `docs/email-setup.md`.
 - **Attach an RFQ document** (PDF) to RFQ emails; PO documents are already attached.
+- **Buyer UI ✅ 2026-12-08**: board + case page at /app, live work, human gates in the browser.
+- **Clarify / hold actions**: ask the requester for missing data and resume CLARIFY / HOLD cases when answered or approved (today they stop with no action).
+- **Edit RFQ/PO text in the UI** and dismiss reviewed notices.
 - **Deadline scheduler ✅ 2026-12-08**: reception closes by itself after the deadline (`procure serve` every 15 min, `procure check-deadlines`).
 - **Supplier reminders**: remind suppliers who have not replied before the deadline.
 - **Jobs and database (production)**: events go to a job queue processed by workers in parallel (rate-limited), cases in a database with transactions instead of JSON files + file locks.

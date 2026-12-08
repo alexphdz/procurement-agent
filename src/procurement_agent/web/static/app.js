@@ -1,0 +1,497 @@
+// Buyer UI (pre-MVP). Plain JS, no build step. Polls the API every 2 s and re-renders only
+// what changed. Everything shown from cases and emails is escaped: it is untrusted text.
+"use strict";
+
+const POLL_MS = 2000;
+const view = document.getElementById("view");
+let timer = null;
+let lastRender = "";          // JSON of the data last rendered (skip identical refreshes)
+let previousCards = {};       // case_id → status signature, to flash cards that changed
+let seenEvents = null;        // activity events already shown, to animate new ones
+const openSections = {};      // case_id → set of open section keys (kept across refreshes)
+
+// --- Helpers --------------------------------------------------------------------------------
+
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => (
+  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = (n, cur) => n == null ? "—" : `${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${esc(cur || "")}`;
+const incoterm = (i) => !i ? "—" : typeof i === "string" ? esc(i) : `${esc(i.rule)} ${esc(i.named_place || "")}`;
+const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const day = (iso) => iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short" }) : "—";
+
+function ago(iso) {
+  const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return day(iso);
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail || `Error ${response.status}`);
+  return body;
+}
+const post = (path, data) => api(path, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data || {}),
+});
+
+function toast(text, bad = false) {
+  const el = document.createElement("div");
+  el.className = `toast${bad ? " bad" : ""}`;
+  el.textContent = text;
+  document.getElementById("toasts").append(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+function setLive(ok) {
+  const live = document.getElementById("live");
+  live.classList.toggle("off", !ok);
+  live.querySelector("span").textContent = ok ? "live" : "offline";
+}
+
+function setHeader(board) {
+  const mode = document.getElementById("mode");
+  if (board.mode === "mailgun") {
+    mode.className = "badge";
+    mode.textContent = `Real email · ${board.buyer_address}`;
+  } else {
+    mode.className = "badge demo";
+    mode.textContent = "Demo · suppliers simulated";
+  }
+  document.getElementById("ai-cost").textContent = `AI today $${board.ai_cost_today.toFixed(4)}`;
+}
+
+// --- Routing and polling ------------------------------------------------------------------
+
+function route() {
+  const match = location.hash.match(/^#\/cases\/(.+)$/);
+  return match ? { page: "case", id: decodeURIComponent(match[1]) } : { page: "board" };
+}
+
+async function refresh() {
+  const r = route();
+  try {
+    if (r.page === "case") {
+      const [detail, board] = await Promise.all([api(`/api/cases/${encodeURIComponent(r.id)}`), api("/api/board")]);
+      setHeader(board);
+      renderCase(detail);
+    } else {
+      const board = await api("/api/board");
+      setHeader(board);
+      renderBoard(board);
+    }
+    setLive(true);
+  } catch (error) {
+    setLive(false);
+    if (r.page === "case" && /not found/i.test(error.message)) {
+      view.innerHTML = `<div class="case-page"><a href="#/">← Board</a><p class="error">${esc(error.message)}</p></div>`;
+    }
+  }
+}
+
+function start() {
+  clearInterval(timer);
+  lastRender = "";
+  refresh();
+  timer = setInterval(refresh, POLL_MS);
+}
+window.addEventListener("hashchange", () => { window.scrollTo(0, 0); start(); });
+
+// --- Board --------------------------------------------------------------------------------
+
+function renderBoard(board) {
+  const key = JSON.stringify(board);
+  if (key === lastRender && view.querySelector(".board-page")) return;
+  lastRender = key;
+
+  const byColumn = Object.fromEntries(board.columns.map((c) => [c.key, []]));
+  board.cards.forEach((card) => byColumn[card.column].push(card));
+
+  const needs = board.needs_you.length
+    ? `<b>⚠ Needs you (${board.needs_you.length})</b>` + board.needs_you.map((c) =>
+      `<a class="chip" href="#/cases/${encodeURIComponent(c.case_id)}"><b>${esc(c.action_label)}</b><span class="mono">${esc(c.case_id)}</span>${esc(c.title)}</a>`).join("")
+    : "✓ Nothing waiting for you. The agent is on it.";
+
+  const columns = board.columns.map((column) => {
+    const ghosts = column.key === "request" ? board.incoming.map(ghostCard).join("") : "";
+    const cards = byColumn[column.key].map(cardHtml).join("");
+    const count = byColumn[column.key].length + (column.key === "request" ? board.incoming.length : 0);
+    return `<section class="column"><h3>${esc(column.label)}<span>${count || ""}</span></h3>
+      ${ghosts}${cards || (ghosts ? "" : '<div class="empty">—</div>')}</section>`;
+  }).join("");
+
+  view.innerHTML = `<div class="board-page">
+    <div class="needs ${board.needs_you.length ? "" : "clear"}">${needs}</div>
+    <div class="columns">${columns}</div>
+    <aside class="activity"><h2><span class="dot" style="background:var(--ok)"></span>Live activity</h2>
+      ${board.activity.length ? board.activity.map(eventHtml).join("") : '<p class="muted small">Nothing yet. Send a request to start.</p>'}
+    </aside></div>`;
+
+  previousCards = Object.fromEntries(board.cards.map((c) => [c.case_id, signature(c)]));
+  seenEvents = new Set(board.activity.map(eventKey));
+}
+
+const signature = (card) => `${card.column}|${card.status}|${card.busy}`;
+const eventKey = (e) => `${e.at}|${e.case_id}|${e.text}`;
+
+function cardHtml(card) {
+  const before = previousCards[card.case_id];
+  const changed = before !== undefined && before !== signature(card);
+  const classes = ["card",
+    card.busy ? "busy" : card.action ? "action" : card.attention ? "attention" : "",
+    card.column === "done" ? "done" : "", changed ? "changed" : ""].join(" ");
+  const quotes = card.quotes && card.column === "quotes"
+    ? `<div class="quote-dots" title="${card.quotes.received} of ${card.quotes.invited} suppliers replied">${
+      Array.from({ length: card.quotes.invited }, (_, i) => `<span class="${i < card.quotes.received ? "on" : ""}"></span>`).join("")}</div>` : "";
+  const badge = card.busy ? '<span class="badge work">working</span>'
+    : card.action ? '<span class="badge attention">your turn</span>'
+      : card.attention ? '<span class="badge bad">check</span>' : "";
+  return `<a class="${classes}" href="#/cases/${encodeURIComponent(card.case_id)}">
+    <div class="id"><span class="mono muted">${esc(card.case_id)}</span>${badge}</div>
+    <div class="title">${esc(card.title)}</div>
+    <div class="status">${esc(card.status)}</div>
+    ${card.follow_ups_to_review ? `<div class="status" style="color:var(--bad)">${card.follow_ups_to_review} follow-up to review</div>` : ""}
+    ${card.security_flags ? '<div class="status" style="color:var(--bad)">⚠ suspicious content flagged</div>' : ""}
+    ${quotes}
+    ${card.busy ? `<div class="working"><span class="dot"></span>${esc(card.busy_label)}</div>` : ""}
+  </a>`;
+}
+
+function ghostCard(job) {
+  return `<div class="card ghost"><div class="id"><span class="mono muted">new</span><span class="badge work">working</span></div>
+    <div class="working"><span class="dot"></span>${esc(job.label)}</div></div>`;
+}
+
+function eventHtml(event) {
+  const isNew = seenEvents && !seenEvents.has(eventKey(event));
+  const link = event.case_id && event.case_id !== "system" && event.case_id !== "UNMATCHED"
+    ? `<a class="mono" href="#/cases/${encodeURIComponent(event.case_id)}">${esc(event.case_id)}</a> ` : "";
+  return `<div class="event ${event.problem ? "problem" : ""} ${isNew ? "new" : ""}">
+    <time title="${esc(event.at)}">${clock(event.at)}</time>
+    <div><div class="what">${link}<b>${esc(event.text)}</b></div>
+      <div class="detail">${event.detail ? esc(event.detail) + " · " : ""}${esc(event.actor)} · ${ago(event.at)}</div></div>
+  </div>`;
+}
+
+// --- Case page ------------------------------------------------------------------------------
+
+function renderCase(detail) {
+  const key = JSON.stringify(detail);
+  if (key === lastRender && view.querySelector(".case-page")) return;
+  const id = detail.card.case_id;
+
+  // Keep what the buyer is doing across refreshes: open sections, typed text, chosen supplier.
+  const open = openSections[id] || (openSections[id] = new Set());
+  view.querySelectorAll("details.section").forEach((d) => d.open ? open.add(d.dataset.key) : open.delete(d.dataset.key));
+  if (open.column !== detail.card.column) {  // a new stage: open its section
+    defaultOpen(detail).forEach((k) => open.add(k));
+    open.column = detail.card.column;
+  }
+  const typed = {};
+  view.querySelectorAll("[data-keep]").forEach((el) => { typed[el.dataset.keep] = el.type === "radio" ? (el.checked ? el.value : typed[el.dataset.keep]) : el.value; });
+  const sameAction = view.dataset.action === `${id}|${detail.card.action}`;
+  lastRender = key;
+
+  const c = detail.case;
+  const card = detail.card;
+  const statusBadge = card.busy ? '<span class="badge work">working</span>'
+    : card.action ? '<span class="badge attention">your turn</span>'
+      : card.column === "done" ? '<span class="badge ok">closed</span>'
+        : card.attention ? '<span class="badge bad">check</span>' : '<span class="badge">in progress</span>';
+
+  view.innerHTML = `<div class="case-page">
+    <a href="#/">← Board</a>
+    <div class="case-head"><div><div class="mono muted">${esc(id)} · created ${day(c.created_at)}</div>
+      <h1>${esc(card.title)}</h1><div class="muted">${esc(card.status)}</div></div>
+      <span class="spacer"></span>${statusBadge}</div>
+    <div class="panel"><div class="steps">${detail.steps.map(stepHtml).join("")}</div></div>
+    ${nowPanel(detail)}
+    ${sections(detail).map(([k, title, body]) => `<details class="section" data-key="${k}" ${open.has(k) ? "open" : ""}><summary>${title}</summary><div class="body">${body}</div></details>`).join("")}
+  </div>`;
+  view.dataset.action = `${id}|${card.action}`;
+
+  if (sameAction) {
+    view.querySelectorAll("[data-keep]").forEach((el) => {
+      const value = typed[el.dataset.keep];
+      if (value === undefined) return;
+      if (el.type === "radio") el.checked = el.value === value; else el.value = value;
+    });
+  }
+  bindActions(detail);
+}
+
+function defaultOpen(detail) {
+  const by = { request: "request", rfq: "rfq", quotes: "quotes", comparison: "comparison", po: "po", done: "timeline" };
+  return [by[detail.card.column] || "request"];
+}
+
+function stepHtml(step, index) {
+  const mark = step.status === "done" ? "✓" : step.status === "stopped" ? "!" : index + 1;
+  return `<div class="step ${step.status}"><div class="mark">${mark}</div>${esc(step.label)}</div>`;
+}
+
+// What is happening now: the buyer's decision, the agent working, or a problem.
+function nowPanel(detail) {
+  const card = detail.card;
+  if (card.busy) {
+    return `<div class="panel working-panel"><span class="dot"></span><b>${esc(card.busy_label)}</b><span class="muted small">— this page updates by itself</span></div>`;
+  }
+  if (card.action === "approve_rfq") return approveRfqPanel(detail);
+  if (card.action === "choose_supplier") return choosePanel(detail);
+  if (card.action === "approve_po") return approvePoPanel(detail);
+  if (card.attention) return `<div class="panel attention-panel"><b>${esc(card.status)}</b></div>`;
+  return "";
+}
+
+const rfqOf = (c) => c.rfq_versions[c.rfq_versions.length - 1];
+const poOf = (c) => c.po_versions[c.po_versions.length - 1];
+const supplierName = (detail, sid) => detail.suppliers[sid] || sid;
+
+function rejectBlock(kind) {
+  return `<div class="reject-box" hidden><textarea data-keep="${kind}-reason" rows="2" placeholder="Why? (sent to the audit)"></textarea>
+    <div class="row end" style="margin-top:6px"><button class="btn danger" data-do="${kind}-reject-confirm">Confirm rejection</button></div></div>`;
+}
+
+function approveRfqPanel(detail) {
+  const rfq = rfqOf(detail.case);
+  return `<div class="panel action-panel"><h2>Approve the RFQ</h2>
+    <p class="muted small">Nothing is sent until you approve. This exact content is what the suppliers receive.</p>
+    ${rfqFacts(detail, rfq)}
+    <p class="error" id="action-error" hidden></p>
+    <div class="row end"><button class="btn danger" data-do="rfq-reject">Reject…</button>
+      <button class="btn primary" data-do="rfq-approve">Approve and send to ${rfq.supplier_ids.length} suppliers</button></div>
+    ${rejectBlock("rfq")}</div>`;
+}
+
+function rfqFacts(detail, rfq) {
+  return `<dl class="facts">
+      <dt>Suppliers</dt><dd>${rfq.supplier_ids.map((s) => esc(supplierName(detail, s))).join(", ")}</dd>
+      <dt>Deliver to</dt><dd>${esc(rfq.delivery_site)} · by ${esc(rfq.required_by || "—")}</dd>
+      <dt>Terms</dt><dd>${incoterm(rfq.incoterm)} · ${esc(rfq.currency)}</dd>
+      <dt>Answer by</dt><dd>${esc(rfq.response_deadline)}</dd></dl>
+    <table><tr><th>#</th><th>Item</th><th class="num">Qty</th><th>Unit</th></tr>
+      ${rfq.items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.description)}${it.specifications ? `<div class="muted small">${esc(it.specifications)}</div>` : ""}</td><td class="num">${esc(it.quantity)}</td><td>${esc(it.unit)}</td></tr>`).join("")}</table>
+    <pre class="message">${esc(rfq.message_body)}</pre>`;
+}
+
+function comparisonTable(detail, pick) {
+  const cmp = detail.case.comparison;
+  if (!cmp) return '<p class="muted">No comparison yet.</p>';
+  const rows = [...cmp.rows].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
+  return `<table><tr>${pick ? "<th></th>" : ""}<th>Rank</th><th>Supplier</th><th class="num">Total</th><th class="num">Lead time</th><th>On time</th><th class="num">Score</th><th>Notes</th></tr>
+    ${rows.map((r) => `<tr class="${pick ? "pick" : ""}" data-supplier="${esc(r.supplier_id)}">
+      ${pick ? `<td><input type="radio" name="supplier" data-keep="supplier" value="${esc(r.supplier_id)}" data-rank="${r.rank ?? ""}" ${r.rank === 1 ? "checked" : ""}></td>` : ""}
+      <td>${r.rank ?? '<span class="badge bad">not comparable</span>'}</td>
+      <td>${esc(r.supplier_name)}</td>
+      <td class="num">${money(r.total, r.currency)}</td>
+      <td class="num">${r.lead_time_days ?? "—"} d</td>
+      <td>${r.on_time === true ? "✓" : r.on_time === false ? '<span style="color:var(--bad)">late</span>' : "—"}</td>
+      <td class="num">${r.score != null ? (r.score * 100).toFixed(1) : "—"}</td>
+      <td class="small">${[...(r.reasons || []), ...(r.warnings || [])].map((w) => `<div>${esc(w)}</div>`).join("")}</td></tr>`).join("")}</table>
+    <p class="muted small">${esc(cmp.summary)}</p>`;
+}
+
+function choosePanel(detail) {
+  return `<div class="panel action-panel"><h2>Choose a supplier</h2>
+    <p class="muted small">Ranked by price (${Math.round(detail.case.comparison.weights.price * 100)}%) and lead time (${Math.round(detail.case.comparison.weights.lead_time * 100)}%). Choosing anyone other than #1 needs a reason.</p>
+    ${comparisonTable(detail, true)}
+    <div class="reason-box" hidden><textarea data-keep="choose-reason" rows="2" placeholder="Why this supplier instead of #1?"></textarea></div>
+    <p class="error" id="action-error" hidden></p>
+    <div class="row end">${filesHtml(detail, "comparison")}<span class="spacer"></span><button class="btn primary" data-do="choose">Choose and draft the purchase order</button></div></div>`;
+}
+
+function poFacts(po) {
+  return `<dl class="facts">
+      <dt>Supplier</dt><dd>${esc(po.supplier_name)} <span class="muted">${esc(po.supplier_email)}</span></dd>
+      <dt>Deliver to</dt><dd>${esc(po.delivery_site)} · by ${esc(po.required_by || "—")}</dd>
+      <dt>Terms</dt><dd>${incoterm(po.incoterm)} · ${esc(po.payment_terms || "—")} · lead time ${po.lead_time_days ?? "—"} d</dd>
+      <dt>Cost center</dt><dd>${esc(po.cost_center || "—")}</dd></dl>
+    <table><tr><th>#</th><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Total</th></tr>
+      ${po.lines.map((l) => `<tr><td>${l.rfq_item}</td><td>${esc(l.description)}</td><td class="num">${esc(l.quantity)} ${esc(l.unit)}</td><td class="num">${money(l.unit_price)}</td><td class="num">${money(l.line_total)}</td></tr>`).join("")}
+      ${(po.extra_costs || []).map((x) => `<tr><td></td><td>${esc(x.description || x.kind)}</td><td></td><td></td><td class="num">${money(x.amount)}</td></tr>`).join("")}
+      <tr><td></td><td><b>Total</b></td><td></td><td></td><td class="num"><b>${money(po.total, po.currency)}</b></td></tr></table>
+    ${(po.warnings || []).map((w) => `<p class="error">${esc(w)}</p>`).join("")}
+    <pre class="message">${esc(po.message_body)}</pre>`;
+}
+
+function approvePoPanel(detail) {
+  return `<div class="panel action-panel"><h2>Approve the purchase order</h2>
+    <p class="muted small">Nothing is sent until you approve. The PO documents are attached to the email.</p>
+    ${poFacts(poOf(detail.case))}
+    <p class="error" id="action-error" hidden></p>
+    <div class="row end"><button class="btn danger" data-do="po-reject">Reject…</button>
+      <button class="btn primary" data-do="po-approve">Approve and send the PO</button></div>
+    ${rejectBlock("po")}</div>`;
+}
+
+function filesHtml(detail, which) {
+  const files = detail.files.filter((f) => which === "po" ? /^PO-/i.test(f) : !/^PO-/i.test(f));
+  return files.map((f) => `<a class="btn" href="/api/cases/${encodeURIComponent(detail.card.case_id)}/files/${encodeURIComponent(f)}">⬇ ${esc(f)}</a>`).join(" ");
+}
+
+// Collapsible sections: everything the agent and the suppliers did, for reference.
+function sections(detail) {
+  const c = detail.case;
+  const r = c.purchase_request;
+  const list = [];
+
+  list.push(["request", "Request", `<dl class="facts">
+      <dt>Request ID</dt><dd>${esc(r.request_id || "—")}</dd>
+      <dt>From</dt><dd>${esc([r.requester, r.department].filter(Boolean).join(" · ") || "—")}</dd>
+      <dt>Deliver to</dt><dd>${esc(r.delivery_site || "—")} · by ${esc(r.required_by || "—")}</dd>
+      <dt>Requisition</dt><dd>${esc(r.requisition_approval)}</dd>
+      <dt>Agent decided</dt><dd><b>${esc(c.decision.action)}</b> ${esc((c.decision.reasons || []).join("; "))}</dd>
+      ${r.contract_reference ? `<dt>Contract</dt><dd>${esc(r.contract_reference)}</dd>` : ""}
+      <dt>Source</dt><dd>${esc(c.inbound?.file_name || r.source_format)}</dd></dl>
+    <table><tr><th>Item</th><th class="num">Qty</th><th>Unit</th></tr>
+      ${r.items.map((it) => `<tr><td>${esc(it.description)}${it.specifications ? `<div class="muted small">${esc(it.specifications)}</div>` : ""}</td><td class="num">${esc(it.quantity ?? "?")}</td><td>${esc(it.unit)}</td></tr>`).join("")}</table>
+    ${(r.spec_gaps || []).length ? `<p><b>Missing in the specification:</b> ${r.spec_gaps.map((g) => esc(typeof g === "string" ? g : JSON.stringify(g))).join("; ")}</p>` : ""}
+    ${(r.security_flags || []).map((f) => `<p class="error">⚠ ${esc(f)}</p>`).join("")}`]);
+
+  if (c.agent_trajectory.length || c.agent_note) {
+    list.push(["agent", `Agent's work <span class="muted small">${c.agent_trajectory.length} steps</span>`,
+      `${c.agent_note ? `<p>${esc(c.agent_note)}</p>` : ""}
+      <table><tr><th>Time</th><th>Tool</th><th>Result</th></tr>${c.agent_trajectory.map((t) => `<tr><td class="small">${clock(t.at)}</td><td class="mono">${esc(t.tool)}</td><td class="small" style="${t.is_error ? "color:var(--bad)" : ""}">${esc(String(typeof t.output === "string" ? t.output : JSON.stringify(t.output)).slice(0, 220))}</td></tr>`).join("")}</table>`]);
+  }
+
+  const rfq = rfqOf(c);
+  if (rfq && detail.card.action !== "approve_rfq") {
+    const approval = c.approval ? `<p class="muted small">${esc(c.approval.decision)} by ${esc(c.approval.decided_by)} · ${day(c.approval.decided_at)}${c.approval.comment ? ` — “${esc(c.approval.comment)}”` : ""}</p>` : "";
+    list.push(["rfq", `RFQ <span class="muted small">${esc(rfq.rfq_id)}</span>`, approval + rfqFacts(detail, rfq)]);
+  }
+
+  if (c.quotes.length) {
+    list.push(["quotes", `Quotes <span class="muted small">${detail.card.quotes ? `${detail.card.quotes.received} of ${detail.card.quotes.invited} replied` : c.quotes.length}</span>`,
+      c.quotes.map((q) => `<div class="panel" style="box-shadow:none;border:1px solid var(--line)">
+        <div class="row"><b>${esc(supplierName(detail, q.supplier_id))}</b><span class="badge ${q.status === "VALID" ? "ok" : "bad"}">${esc(q.status)}</span><span class="muted small">${day(q.received_at)} ${clock(q.received_at)}</span></div>
+        <table><tr><th>Item</th><th class="num">Price</th><th>Per</th></tr>${q.items.map((i) => `<tr><td>${esc(i.description || `item ${i.rfq_item}`)}</td><td class="num">${money(i.price, q.currency)}</td><td>${esc(i.price_per_quantity ?? "")} ${esc(i.unit || "")}</td></tr>`).join("")}</table>
+        <div class="small muted">${incoterm(q.incoterm)} · lead time ${q.lead_time_days ?? "—"} d · ${esc(q.payment_terms || "")}</div>
+        ${q.issues.map((i) => `<span class="badge bad flag" title="${esc(i.detail)}">${esc(i.flag)}</span>`).join("")}
+        ${q.error ? `<p class="error">${esc(q.error)}</p>` : ""}
+        <details><summary class="small muted">Email</summary><pre class="message">${esc(q.payload?.body)}</pre></details></div>`).join("")]);
+  }
+
+  if (c.comparison && detail.card.action !== "choose_supplier") {
+    const sel = c.selection ? `<p>Chosen: <b>${esc(supplierName(detail, c.selection.supplier_id))}</b> by ${esc(c.selection.selected_by)}${c.selection.reason ? ` — “${esc(c.selection.reason)}”` : ""}</p>` : "";
+    list.push(["comparison", `Comparison <span class="muted small">${esc(c.comparison.status)}</span>`, sel + comparisonTable(detail, false) + `<div class="row">${filesHtml(detail, "comparison")}</div>`]);
+  }
+
+  const po = poOf(c);
+  if (po && detail.card.action !== "approve_po") {
+    const approval = c.po_approval ? `<p class="muted small">${esc(c.po_approval.decision)} by ${esc(c.po_approval.decided_by)} · ${day(c.po_approval.decided_at)}${c.po_approval.comment ? ` — “${esc(c.po_approval.comment)}”` : ""}</p>` : "";
+    list.push(["po", `Purchase order <span class="muted small">${esc(po.po_number)}</span>`, approval + poFacts(po) + `<div class="row">${filesHtml(detail, "po")}</div>`]);
+  }
+
+  if (c.follow_ups.length) {
+    list.push(["follow", `Follow-ups <span class="muted small">${c.follow_ups.length}</span>`, c.follow_ups.map((f) => `<div style="margin-bottom:8px">
+      <div class="row"><b>${esc(f.kind)}</b><span class="badge ${f.status === "APPLIED" ? "ok" : f.status === "NEEDS_BUYER" ? "attention" : "demo"}">${esc(f.status)}</span><span class="muted small">${day(f.at)} ${clock(f.at)}</span></div>
+      <div>${esc(f.summary)}</div>
+      ${f.changes.map((ch) => `<div class="small">${esc(ch.field)}: ${esc(ch.old)} → <b>${esc(ch.new)}</b></div>`).join("")}
+      ${f.rejected_changes.map((x) => `<div class="small" style="color:var(--bad)">not applied: ${esc(x)}</div>`).join("")}
+      ${f.detail ? `<div class="muted small">${esc(f.detail)}</div>` : ""}</div>`).join("")]);
+  }
+
+  list.push(["timeline", `Timeline <span class="muted small">${detail.timeline.length} events</span>`,
+    detail.timeline.slice().reverse().map((e) => `<div class="event ${e.problem ? "problem" : ""}"><time>${day(e.at)}<br>${clock(e.at)}</time><div><div class="what"><b>${esc(e.text)}</b></div><div class="detail">${e.detail ? esc(e.detail) + " · " : ""}${esc(e.actor)}</div></div></div>`).join("")]);
+
+  const cost = detail.cost;
+  list.push(["cost", `AI cost <span class="muted small">$${cost.cost_usd.toFixed(4)}</span>`,
+    `<p class="muted small">${cost.calls} calls · ${cost.input_tokens.toLocaleString()} input / ${cost.output_tokens.toLocaleString()} output tokens</p>
+    <table><tr><th>Purpose</th><th class="num">Calls</th><th class="num">USD</th></tr>${Object.entries(cost.by_purpose).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.calls}</td><td class="num">$${v.cost_usd.toFixed(4)}</td></tr>`).join("")}</table>`]);
+  return list;
+}
+
+// --- Actions ----------------------------------------------------------------------------------
+
+function bindActions(detail) {
+  const id = encodeURIComponent(detail.card.case_id);
+  const error = (message) => {
+    const el = document.getElementById("action-error");
+    if (el) { el.textContent = message; el.hidden = !message; }
+  };
+  const run = async (button, path, data, done) => {
+    view.querySelectorAll("[data-do]").forEach((b) => { b.disabled = true; });
+    error("");
+    try {
+      await post(`/api/cases/${id}/${path}`, data);
+      toast(done);
+      lastRender = "";
+      await refresh();
+    } catch (e) {
+      error(e.message);
+      view.querySelectorAll("[data-do]").forEach((b) => { b.disabled = false; });
+    }
+  };
+  const on = (name, handler) => view.querySelectorAll(`[data-do="${name}"]`).forEach((b) => b.addEventListener("click", () => handler(b)));
+  const reveal = (kind) => () => { const box = view.querySelector(".reject-box"); box.hidden = false; box.querySelector("textarea").focus(); };
+  const reason = (kind) => view.querySelector(`[data-keep="${kind}-reason"]`)?.value.trim() || null;
+
+  on("rfq-approve", (b) => run(b, "approve-rfq", {}, "RFQ approved: sending it to the suppliers"));
+  on("rfq-reject", reveal("rfq"));
+  on("rfq-reject-confirm", (b) => run(b, "reject-rfq", { reason: reason("rfq") }, "RFQ rejected"));
+  on("po-approve", (b) => run(b, "approve-po", {}, "PO approved: sending it"));
+  on("po-reject", reveal("po"));
+  on("po-reject-confirm", (b) => run(b, "reject-po", { reason: reason("po") }, "PO rejected"));
+
+  const radios = view.querySelectorAll('input[name="supplier"]');
+  const syncReason = () => {
+    const chosen = view.querySelector('input[name="supplier"]:checked');
+    view.querySelectorAll("tr.pick").forEach((tr) => tr.classList.toggle("chosen", chosen && tr.dataset.supplier === chosen.value));
+    const box = view.querySelector(".reason-box");
+    if (box) box.hidden = !chosen || chosen.dataset.rank === "1";
+  };
+  view.querySelectorAll("tr.pick").forEach((tr) => tr.addEventListener("click", () => {
+    const radio = tr.querySelector("input"); radio.checked = true; syncReason();
+  }));
+  radios.forEach((r) => r.addEventListener("change", syncReason));
+  syncReason();
+  on("choose", (b) => {
+    const chosen = view.querySelector('input[name="supplier"]:checked');
+    if (!chosen) return error("Choose a supplier first");
+    run(b, "choose", { supplier_id: chosen.value, reason: reason("choose") }, "Supplier chosen: drafting the PO");
+  });
+}
+
+// --- New request ----------------------------------------------------------------------------
+
+const dialog = document.getElementById("request-dialog");
+const form = document.getElementById("request-form");
+const drop = document.getElementById("drop");
+const fileInput = form.querySelector('input[type="file"]');
+
+document.getElementById("new-request").addEventListener("click", () => {
+  form.reset();
+  document.getElementById("drop-text").innerHTML = "<b>Drop a file</b> or click to choose (TXT, EML, PDF, XLSX, JSON)";
+  document.getElementById("request-error").hidden = true;
+  dialog.showModal();
+});
+document.getElementById("request-cancel").addEventListener("click", () => dialog.close());
+fileInput.addEventListener("change", () => {
+  if (fileInput.files[0]) document.getElementById("drop-text").innerHTML = `📄 <b>${esc(fileInput.files[0].name)}</b>`;
+});
+["dragover", "dragenter"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => drop.addEventListener(t, () => drop.classList.remove("over")));
+drop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; fileInput.dispatchEvent(new Event("change")); }
+});
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = new FormData(form);
+  if (!fileInput.files.length) data.delete("file");
+  const errorEl = document.getElementById("request-error");
+  try {
+    await api("/api/requests", { method: "POST", body: data });
+    dialog.close();
+    toast("Request received: watch the agent work on it");
+    if (route().page !== "board") location.hash = "#/"; else { lastRender = ""; refresh(); }
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.hidden = false;
+  }
+});
+
+start();
