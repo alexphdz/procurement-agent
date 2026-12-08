@@ -152,10 +152,20 @@ def accept_inbound(
 def process_inbound(result: InboundResult, store: CaseStore, config: BuyerConfig, llm: LLM) -> None:
     """The slow part. A reply address (with token) goes to the quote workflow; a plain email to
     the buyer address from an allowed requester starts the purchase-request pipeline."""
-    from procurement_agent.workflow.quotes import receive_quote_webhook
 
     if result.status != "stored":
         return
+    try:
+        _process(result, store, config, llm)
+    except Exception as error:  # never lose a message silently: the reason goes to the inbox
+        result.status = "failed"
+        result.detail = f"{type(error).__name__}: {error}"
+        _update_status(result)
+
+
+def _process(result: InboundResult, store: CaseStore, config: BuyerConfig, llm: LLM) -> None:
+    from procurement_agent.workflow.quotes import receive_quote_webhook
+
     if result.token is None:
         if result.mailbox == config.email.buyer_mailbox.casefold():
             _process_buyer_message(result, store, config, llm)
@@ -239,6 +249,7 @@ def _process_buyer_message(
     result: InboundResult, store: CaseStore, config: BuyerConfig, llm: LLM
 ) -> None:
     from procurement_agent.mail.senders import was_sent_by_us
+    from procurement_agent.tools.intake import ExtractionError
     from procurement_agent.workflow.intake import CaseExistsError
     from procurement_agent.workflow.pipeline import run_document_pipeline
 
@@ -263,6 +274,9 @@ def _process_buyer_message(
                 "duplicate_request",
                 f"Case {error.case_id} already exists",
             )
+        except ExtractionError as error:
+            result.status = "unreadable_request"
+            result.detail = f"No purchase request could be read from it ({error.__cause__})"
         else:
             case = outcome.case
             result.status = "request"
@@ -272,7 +286,7 @@ def _process_buyer_message(
     _update_status(result)
 
 
-REPROCESSABLE = {"ignored_sender", "rejected"}
+REPROCESSABLE = {"ignored_sender", "rejected", "failed", "unreadable_request", "stored"}
 
 
 def reprocess_message(

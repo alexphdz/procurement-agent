@@ -189,3 +189,28 @@ def test_request_in_an_xlsx_attachment_reaches_the_intake(store):
     assert result.status == "request"
     assert "Safety glasses | 30" in llm.last_text  # attachment text went to extraction
     assert "Safety glasses | 30" in store.load("PR-26-9101").inbound.text
+
+
+def test_email_without_a_readable_request_is_marked_not_lost(store):
+    from procurement_agent.llm.client import LLMOutputError
+
+    class NoRequestLLM(FakeLLM):
+        def extract(self, system_prompt, user_text, output_model):
+            raise LLMOutputError("no items")
+
+    result = handle_inbound(
+        _form(**{"body-plain": "Adjunto la solicitud."}), store, _config(), NoRequestLLM(), NOW
+    )
+    assert result.status == "unreadable_request"
+    assert _status(store)["status"] == "unreadable_request"
+    assert store.list_cases() == []
+
+
+def test_unexpected_errors_are_recorded_in_the_inbox(store):
+    class BrokenLLM(FakeLLM):
+        def run_turn(self, system_prompt, messages, tools):
+            raise RuntimeError("model unavailable")
+
+    result = handle_inbound(_form(), store, _config(), BrokenLLM(), NOW)
+    assert result.status == "failed" and "model unavailable" in result.detail
+    assert _status(store)["status"] == "failed"
