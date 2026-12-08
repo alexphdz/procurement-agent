@@ -21,7 +21,20 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 5. Verify (tests + manual check)
 6. Close: update the sandbox UI (`sandbox/`) with the new stage, update `STATUS.md`, and choose the next phase together
 
+## Next: database → supplier directory → purchase memory → AWS (approved 2026-12-08)
+Plan: `specs/plan-database-memory-deploy.md`.
+- **Phase 18 Database**: PostgreSQL 16 + pgvector (Docker locally, RDS on AWS); cases, audit, every
+  email in/out, chat, AI usage, files metadata; `organization_id` everywhere; import of runtime/.
+- **Phase 19 Supplier directory**: table + Excel/CSV import with preview + UI page.
+- **Phase 20 Purchase memory**: price history from quotes/POs/imports, similarity search
+  (Bedrock embeddings + pgvector), stats by code, "vs history" column in the comparison, chat
+  tool "how much did we pay last time for something similar?".
+- **Phase 21 AWS**: ECS Fargate + ALB, RDS, S3, Secrets Manager, Route 53/ACM, CloudWatch, CDK;
+  login, production email, buyer notifications, supplier reminders.
+
 ## Backlog (outside the pre-MVP for now)
+- **Search the email history** (semantic search over stored emails).
+- **Supplier suggestions** from the free-text description of a request.
 - **Request follow-ups**: corrections (e.g. C002 quantity 5000 → 6000) and duplicates (e.g. C029 resend). Detect by `request_id` and update/ignore.
 - **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
 - **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
