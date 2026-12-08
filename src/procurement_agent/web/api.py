@@ -87,6 +87,16 @@ def install(
     def buyer(config: BuyerConfig) -> str:
         return config.email.buyer_display_name.split(" — ")[0].strip()
 
+    def idle(store: CaseStore, case_id: str) -> None:
+        """Human decisions wait until the agent/background work on the case has finished."""
+        labels, _ = working(store)
+        if case_id in labels:
+            raise HTTPException(
+                409,
+                f"The agent is still working on {case_id} "
+                f"({labels[case_id]}): try again in a moment",
+            )
+
     def load(store: CaseStore, case_id: str) -> Case:
         if not store.exists(case_id):
             raise HTTPException(404, f"Case {case_id} not found")
@@ -230,6 +240,7 @@ def install(
         from procurement_agent.workflow.approvals import approve_rfq as approve
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         _gate(lambda: approve(load(store, case_id), buyer(config), store))
         _background(
             background,
@@ -299,6 +310,7 @@ def install(
         from procurement_agent.workflow.invitations import invite_suppliers
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         ids = list(body.supplier_ids)
         for new in body.new_suppliers:
             try:
@@ -331,6 +343,7 @@ def install(
         from procurement_agent.workflow.changes import request_rfq_changes
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         case = load(store, case_id)
         _gate(lambda: (require_state(case, CaseState.RFQ_PENDING_APPROVAL), _need(body.comment)))
         _background(
@@ -358,6 +371,7 @@ def install(
         from procurement_agent.workflow.changes import request_po_changes
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         case = load(store, case_id)
         _gate(lambda: (require_state(case, CaseState.PO_PENDING_APPROVAL), _need(body.comment)))
         _background(
@@ -376,6 +390,7 @@ def install(
         from procurement_agent.workflow.changes import choose_another_supplier
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         _gate(lambda: choose_another_supplier(load(store, case_id), buyer(config), store))
         return {"status": "back to comparison"}
 
@@ -389,6 +404,7 @@ def install(
         )
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         try:
             edit = RequestEdit.model_validate(body)
         except ValueError as error:
@@ -440,6 +456,7 @@ def install(
         from procurement_agent.workflow.questions import send_questions
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         _gate(
             lambda: send_questions(load(store, case_id), buyer(config), store, config, to=body.to)
         )
@@ -467,6 +484,7 @@ def install(
         from procurement_agent.workflow.approvals import reject_rfq as reject
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         _gate(lambda: reject(load(store, case_id), buyer(config), store, body.reason))
         return {"status": "rejected"}
 
@@ -476,6 +494,7 @@ def install(
         from procurement_agent.workflow.selection import select_supplier
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         _gate(
             lambda: select_supplier(
                 load(store, case_id), body.supplier_id, buyer(config), body.reason, store
@@ -496,6 +515,7 @@ def install(
         from procurement_agent.workflow.purchase_order import approve_po as approve
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         _gate(lambda: approve(load(store, case_id), buyer(config), store))
         _background(
             background,
@@ -511,6 +531,7 @@ def install(
         from procurement_agent.workflow.purchase_order import reject_po as reject
 
         store, config = get_store(), get_config()
+        idle(store, case_id)
         _gate(lambda: reject(load(store, case_id), buyer(config), store, body.reason))
         return {"status": "rejected"}
 
@@ -599,6 +620,56 @@ def install(
         counts = apply_import(json.loads(path.read_text("utf-8")))
         path.unlink()
         return counts
+
+    # --- Purchase memory (Phase 20) -------------------------------------------------------------
+
+    @api.get("/memory/search")
+    def memory_search(q: str, specs: str = "", unit: str = "", currency: str = "") -> dict:
+        from procurement_agent.memory.history import find_similar
+
+        if not q.strip():
+            raise HTTPException(400, "Describe the item to search")
+        return find_similar(q, specs, unit or None, currency or None, get_store(), limit=15)
+
+    @api.get("/memory/stats")
+    def memory_stats() -> dict[str, Any]:
+        return {"by_source": get_store().count_prices()}
+
+    @api.post("/memory/import/preview")
+    async def memory_preview(file: UploadFile) -> dict[str, Any]:
+        import json
+
+        from procurement_agent.memory.history import preview_history_import
+
+        try:
+            preview = preview_history_import(await file.read(), file.filename or "")
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        folder = get_store().root / "imports"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"history-{preview['token']}.json").write_text(json.dumps(preview), "utf-8")
+        return preview
+
+    @api.post("/memory/import/apply")
+    def memory_apply(body: dict) -> dict[str, int]:
+        import json
+
+        from procurement_agent.memory.history import apply_history_import
+
+        token = re.sub(r"[^a-f0-9]", "", str(body.get("token", "")))
+        path = get_store().root / "imports" / f"history-{token}.json"
+        if not token or not path.exists():
+            raise HTTPException(404, "Preview not found: upload the file again")
+        added = apply_history_import(json.loads(path.read_text("utf-8")), get_store())
+        path.unlink()
+        return {"added": added}
+
+    @api.post("/memory/demo")
+    def memory_demo() -> dict[str, int]:
+        """A synthetic history clearly labelled "demo" (for testing until real data arrives)."""
+        from procurement_agent.memory.history import load_demo_history
+
+        return {"added": load_demo_history(get_store())}
 
     # --- Chat with the central agent (Phase 17) -----------------------------------------------
 

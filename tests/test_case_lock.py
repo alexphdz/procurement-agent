@@ -68,3 +68,37 @@ def test_lock_is_per_case(tmp_path):
         ["a2-in", "a2-out", "a1-in", "a1-out"],
     )  # never interleaved
     assert order.index("b-in") < max(order.index("a1-out"), order.index("a2-out"))  # B not blocked
+
+
+def test_a_buyer_approval_during_the_agents_last_turn_is_not_lost(tmp_path):
+    """The agent submits the draft, the buyer approves and sends it while the agent is still
+    writing its closing note: the case must stay sent (no stale copy saved over it)."""
+    from datetime import date
+
+    from test_pipeline import AGENT_TURNS, FakeLLM, _extracted
+
+    from procurement_agent.llm.client import LLMTurn
+    from procurement_agent.models.rfq import CaseState
+    from procurement_agent.workflow.pipeline import approve_and_send, run_pipeline
+
+    case_store = CaseStore(tmp_path)
+
+    class BuyerActsMeanwhile(FakeLLM):
+        def run_turn(self, system_prompt, messages, tools):
+            if self.turns:
+                return self.turns.pop(0)
+            approve_and_send(case_store.load("PR-26-9001"), "Alexis", case_store)  # the buyer
+            return LLMTurn(content=[], text="Drafted. Waiting for approval.")
+
+    path = tmp_path / "request.txt"
+    path.write_text("Need 40 boxes of gloves", encoding="utf-8")
+    run_pipeline(
+        path,
+        BuyerActsMeanwhile(_extracted(), list(AGENT_TURNS)),
+        case_store,
+        load_buyer_config(),
+        date(2026, 12, 4),
+    )
+    case = case_store.load("PR-26-9001")
+    assert case.state == CaseState.RFQ_SENT and case.approval.decided_by == "Alexis"
+    assert case.agent_note == "Drafted. Waiting for approval."

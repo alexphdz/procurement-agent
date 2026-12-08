@@ -262,3 +262,14 @@ status`. Case locks are Postgres advisory locks. Every email in/out is logged
 `tools/supplier_import.py` reads Excel/CSV (EN/ES headers and category names), previews every row
 (add/update/unchanged/reject + reason) and `apply_import` saves. API `/api/suppliers*`, UI page
 `#/suppliers`. Sample file: `demo/suppliers_sample.csv`.
+
+## Phase 20: purchase memory
+`memory/embeddings.py` (Bedrock Cohere Embed Multilingual v3; `FakeEmbedder` in tests),
+`memory/history.py`: price records from FINAL comparisons and sent POs
+(`record_case_prices_safely`), Excel/CSV import with preview, labelled demo history,
+`find_similar` (pgvector cosine, cutoff max(0.55, best−0.10), stats by code over the same unit and
+currency only), `attach_history` (baseline per RFQ item on `Comparison.history`, each
+`ComparisonRow.history` vs median/last). Chat tool `find_similar_purchases`; History page;
+`procure memory stats|demo|backfill|import|search`; eval `scripts/run_memory_eval.py`.
+Concurrency: `CaseStore.lock` is reentrant per thread; the RFQ agent and request-changes merge
+their notes into the latest case; the API refuses human decisions while a job works on the case.

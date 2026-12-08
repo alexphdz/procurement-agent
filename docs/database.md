@@ -40,3 +40,14 @@ and are skipped otherwise. Each test uses its own organization, so it never sees
 docker compose exec db pg_dump -U procure procure > backup.sql
 ```
 On AWS, RDS automated backups replace this.
+
+## Purchase memory (Phase 20)
+Needs AWS credentials with Bedrock access (`aws configure`, region us-east-1) for the embeddings
+(Cohere Embed Multilingual v3, paid with AWS credits). Commands:
+```bash
+uv run procure memory demo                 # synthetic history labelled "demo" (for testing)
+uv run procure memory import history.xlsx  # real purchases: Date, Description, Specifications,
+                                           # Quantity, Unit, Unit price, Currency, Supplier, Reference
+uv run procure memory backfill             # prices from the cases already in the system
+uv run procure memory search "guantes de nitrilo" --unit box --currency MXN
+```

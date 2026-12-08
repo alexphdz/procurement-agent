@@ -300,3 +300,28 @@ def test_supplier_directory(store):
     store.save_supplier(seed.model_copy(update={"lead_time_days": 99}), source="manual")
     saved = {s.id: s for s in store.list_suppliers()}
     assert saved[seed.id].lead_time_days == 99
+
+
+def test_price_memory(store):
+    from datetime import date
+
+    from procurement_agent.memory.embeddings import FakeEmbedder
+    from procurement_agent.models.memory import PriceRecord
+
+    record = PriceRecord(
+        source="import",
+        source_ref="PO-1:1",
+        description="Nitrile gloves",
+        specifications="",
+        quantity=10,
+        unit="BOX",
+        unit_price=250.0,
+        currency="MXN",
+        supplier_name="X",
+        at=date(2026, 5, 1),
+    )
+    vector = FakeEmbedder().embed(["Nitrile gloves"])[0]
+    assert store.add_prices([(record, vector)], "fake") == 1
+    assert store.add_prices([(record, vector)], "fake") == 0  # same source_ref
+    [(found, similarity)] = store.search_prices(vector, limit=5)
+    assert found.unit_price == 250.0 and similarity == pytest.approx(1.0)

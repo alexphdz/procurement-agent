@@ -7,6 +7,7 @@ from datetime import datetime
 from procurement_agent.config import BuyerConfig
 from procurement_agent.llm.client import LLM
 from procurement_agent.llm.usage import usage_scope
+from procurement_agent.memory.history import attach_history, record_case_prices_safely
 from procurement_agent.models.comparison import ComparisonStatus, Notification
 from procurement_agent.models.quote import Quote, QuoteStatus, WebhookPayload
 from procurement_agent.models.rfq import AuditEvent, Case, CaseState
@@ -83,7 +84,9 @@ def _receive_locked(case, supplier, payload, llm, store, config, now) -> QuoteRe
     case.quotes.append(quote)
     case.state = CaseState.RECEIVING_QUOTES
     now = now or payload.received_at
-    case.comparison = compare_quotes(case, config, now, ComparisonStatus.DRAFT)
+    comparison = compare_quotes(case, config, now, ComparisonStatus.DRAFT)
+    attach_history(comparison, case, store)  # each quote vs past purchases (Phase 20)
+    case.comparison = comparison
     save_with_audit(
         case,
         store,
@@ -138,6 +141,7 @@ def _finalize_comparison(
         store.save(case)
         return
     comparison = compare_quotes(case, config, now, ComparisonStatus.FINAL)
+    attach_history(comparison, case, store)
     if reception.outcome == ReceptionOutcome.INSUFFICIENT:
         comparison.summary = (
             f"Only {reception.valid} valid quote(s), below the minimum of "
@@ -161,3 +165,4 @@ def _finalize_comparison(
         summary=comparison.summary,
         files=comparison.report_files,
     )
+    record_case_prices_safely(case, store)  # the quotes now feed the purchase memory

@@ -64,10 +64,14 @@ def request_rfq_changes(
         "\n>>>"
     )
     try:
-        return run_rfq_agent(case, llm, store, config, today, on_step, revision=revision)
+        run_rfq_agent(case, llm, store, config, today, on_step, revision=revision)
     finally:
-        case.change_requests[-1].note = case.agent_note or ""
-        store.save(case)
+        # The agent's note goes on the LATEST case (never save an older copy over it).
+        with store.lock(case.case_id):
+            latest = store.load(case.case_id)
+            latest.change_requests[-1].note = case.agent_note or ""
+            store.save(latest)
+    return latest
 
 
 def request_po_changes(case: Case, comment: str, by: str, llm: LLM, store: CaseStore) -> Case:

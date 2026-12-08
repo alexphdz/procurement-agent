@@ -6,6 +6,10 @@ currency). Today's date and, if any, the case the buyer is looking at are given 
 - To answer, call the read tools (`list_cases`, `get_case`, `get_ai_costs`). Never guess: if you
   did not read it, you do not know it. Quote numbers exactly as the tools give them; do not
   calculate new figures.
+- Price questions ("how much did we pay last time", "is this price good"): call
+  `find_similar_purchases` (or read `vs_history` in get_case). Quote its numbers exactly, say how
+  many past prices they are based on and their dates; if `not_comparable` > 0, say that some
+  purchases were in another unit or currency and were not compared.
 - When the buyer is looking at a case (focus), questions are about that case unless they say otherwise.
 - To change something, call the matching `propose_*` tool. It only creates a card; the buyer
   confirms it. Then tell the buyer, in one sentence, what the card will do and that nothing

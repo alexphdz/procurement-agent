@@ -29,6 +29,7 @@ def build_report_tables(comparison: Comparison, case: Case) -> ReportTables:
             "Valid until",
             "Payment terms",
             "Score (0-100)",
+            "Vs past purchases",
             "Notes",
         ],
         rows=[
@@ -44,6 +45,7 @@ def build_report_tables(comparison: Comparison, case: Case) -> ReportTables:
                 r.valid_until,
                 r.payment_terms,
                 None if r.score is None else round(r.score * 100, 1),
+                history_note(r, comparison),
                 _notes(r),
             ]
             for r in rows
@@ -108,3 +110,19 @@ def _unit_price(row: ComparisonRow, index: int) -> float | None:
 
 def _fmt_number(value: float | None) -> str:
     return "?" if value is None else f"{value:g}"
+
+
+def history_note(row: ComparisonRow, comparison: Comparison) -> str | None:
+    """Per item: this quote vs the median and the last of similar past purchases (Phase 20)."""
+    notes = []
+    for item in row.history:
+        base = next((b for b in comparison.history if b["item"] == item["item"]), None)
+        if not base or not base["n"] or item["vs_median_pct"] is None:
+            continue
+        prefix = f"Item {item['item']}: " if len(comparison.history) > 1 else ""
+        notes.append(
+            f"{prefix}{item['vs_median_pct']:+.1f}% vs median "
+            f"{base['median']:,.2f} {base['currency']}; {item['vs_last_pct']:+.1f}% vs "
+            f"last ({base['last_date']}, {base['n']} past)"
+        )
+    return "; ".join(notes) or None

@@ -39,6 +39,14 @@ class CostInput(BaseModel):
     case_id: str = Field(default="", description="A case ID, or empty for all cases")
 
 
+class SimilarInput(BaseModel):
+    description: str = Field(description="The item, in the buyer's words (any language)")
+    specifications: str = Field(default="", description="Size, grade, standard… if known")
+    unit: str = Field(default="", description="Unit to compare prices in (box, kg, EA…)")
+    currency: str = Field(default="", description="Currency to compare in (MXN, USD…)")
+    case_id: str = Field(default="", description="Exclude this case's own quotes")
+
+
 class CommentInput(CaseInput):
     comment: str = Field(description="What to change, in the buyer's words")
 
@@ -71,6 +79,14 @@ TOOLS: dict[str, tuple[str, type[BaseModel]]] = {
         "with numbers, PO, follow-ups, questions, invite candidates and the actions "
         "you may propose for it.",
         CaseInput,
+    ),
+    "find_similar_purchases": (
+        "Past prices of items like this one (quotes received, purchase "
+        "orders, imported history), newest first, with statistics "
+        "computed by code (median, min, max, last) over those in the same "
+        "unit and currency. Use it for 'how much did we pay last time', "
+        "'is this price good'.",
+        SimilarInput,
     ),
     "get_ai_costs": ("AI cost in USD (all cases, or one case) by purpose.", CostInput),
     "show_decision_card": (
@@ -139,6 +155,19 @@ def execute_chat_tool(
         args = TOOLS[name][1].model_validate(tool_input)
         if name == "list_cases":
             return ChatToolOutcome(_list_cases(store, today))
+        if name == "find_similar_purchases":
+            from procurement_agent.memory.history import find_similar
+
+            return ChatToolOutcome(
+                find_similar(
+                    args.description,
+                    args.specifications,
+                    args.unit or None,
+                    args.currency or None,
+                    store,
+                    exclude_case=args.case_id or None,
+                )
+            )
         if name == "get_ai_costs":
             records = store.usage_log().read()
             summary = summarize(records, case_id=args.case_id or None)
@@ -279,6 +308,7 @@ def _case_detail(case: Case, store: CaseStore, today: date) -> dict:
             "status": str(cmp.status),
             "summary": cmp.summary,
             "weights": dict(cmp.weights),
+            "history_per_item": cmp.history,  # past purchases: median, last… (by code)
             "ranking": [
                 {
                     "rank": row.rank,
@@ -296,6 +326,7 @@ def _case_detail(case: Case, store: CaseStore, today: date) -> dict:
                     else None,
                     "not_comparable_because": row.reasons,
                     "warnings": row.warnings,
+                    "vs_history": row.history,  # % vs median / last purchase, by code
                 }
                 for row in sorted(cmp.rows, key=lambda x: (x.rank is None, x.rank or 0))
             ],

@@ -2,8 +2,23 @@
   "currency": "USD",
   "unit": "per_million_tokens",
   "models": {
-    "claude-haiku-5-5": {"input": 0.10, "output": 0.50},
-    "claude-sonnet-5-5": {"input": 2.00, "output": 10.00, "cache_read": 0.20},
-    "claude-opus-5-5": {"input": 4.00, "output": 20.00, "cache_read": 0.20}
+    "claude-haiku-5-5": {
+      "input": 0.1,
+      "output": 0.5
+    },
+    "claude-sonnet-5-5": {
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.2
+    },
+    "claude-opus-5-5": {
+      "input": 4.0,
+      "output": 20.0,
+      "cache_read": 0.2
+    },
+    "cohere.embed-multilingual-v3": {
+      "input": 0.1,
+      "output": 0.0
+    }
   }
 }

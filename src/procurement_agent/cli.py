@@ -496,6 +496,50 @@ def cmd_request_changes(args: argparse.Namespace) -> None:
     print(f"Agent: {case.change_requests[-1].note}")
 
 
+def cmd_memory(args: argparse.Namespace) -> None:
+    """Purchase memory (Phase 20): import history, demo data, search, backfill from cases."""
+    from procurement_agent.memory import history
+
+    store = _store()
+    if args.action == "stats":
+        print(f"Price records by source: {store.count_prices() or 'none'}")
+    elif args.action == "demo":
+        print(f"Demo history (source 'demo') added: {history.load_demo_history(store)} records")
+    elif args.action == "backfill":
+        added = sum(history.record_case_prices(case, store) for case in store.list_cases())
+        print(f"Recorded from existing cases: {added} price records")
+    elif args.action == "import":
+        if not args.text:
+            raise SystemExit("procure memory import <file.csv|file.xlsx>")
+        path = Path(args.text)
+        preview = history.preview_history_import(path.read_bytes(), path.name)
+        for row in preview["rows"]:
+            if row["action"] == "reject":
+                print(f"  row {row['row']}: rejected — {row['reason']}")
+        print(
+            f"Added {history.apply_history_import(preview, store)} records "
+            f"({preview['summary']['reject']} rejected)"
+        )
+    elif args.action == "search":
+        result = history.find_similar(args.text or "", "", args.unit, args.currency, store)
+        s = result["stats"]
+        if s["n"]:
+            print(
+                f"{s['n']} comparable past prices ({result['unit']}, {result['currency']}): "
+                f"median {s['median']:,.2f} · min {s['min']:,.2f} · max {s['max']:,.2f} · "
+                f"last {s['last']['unit_price']:,.2f} ({s['last']['date']}, "
+                f"{s['last']['supplier']})"
+            )
+        for m in result["matches"]:
+            print(
+                f"  {m['date']}  {m['unit_price']:>12,.2f} {m['currency']}/{m['unit']:<5} "
+                f"{m['supplier'][:28]:<28} {m['description'][:40]} ({m['source']}, "
+                f"sim {m['similarity']})"
+            )
+        if result["not_comparable"]:
+            print(f"  ({result['not_comparable']} in another unit or currency: not compared)")
+
+
 def cmd_db(args: argparse.Namespace) -> None:
     """Database (Phase 18): migrate the schema, import runtime/ data, show what is stored."""
     from procurement_agent.db.engine import database_url, organization_id
@@ -695,6 +739,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("reprocess", help="Process a stored inbound email again (by Message-Id)")
     p.add_argument("message_id", help="Message-Id or a unique part of it")
     p.set_defaults(func=cmd_reprocess)
+
+    p = sub.add_parser("memory", help="Purchase memory: stats | demo | backfill | import | search")
+    p.add_argument("action", choices=["stats", "demo", "backfill", "import", "search"])
+    p.add_argument("text", nargs="?", help="file to import, or the item to search")
+    p.add_argument("--unit")
+    p.add_argument("--currency")
+    p.set_defaults(func=cmd_memory)
 
     p = sub.add_parser("db", help="Database: migrate | import-runtime | status")
     p.add_argument("action", choices=["migrate", "import-runtime", "status"])

@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import json
 import os
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -16,6 +17,16 @@ from pydantic import ValidationError
 from procurement_agent.models.rfq import AuditEvent, Case
 
 DEFAULT_RUNTIME_DIR = Path(__file__).resolve().parents[2] / "runtime"
+
+
+_local = threading.local()
+
+
+def _held_locks() -> set[str]:
+    """Case locks held by the current thread (makes CaseStore.lock reentrant)."""
+    if not hasattr(_local, "held"):
+        _local.held = set()
+    return _local.held
 
 
 class CaseNotFoundError(LookupError):
@@ -54,7 +65,21 @@ class CaseStore:
     @contextmanager
     def lock(self, case_id: str) -> Iterator[None]:
         """Exclusive per-case lock (also across processes): load → change → save inside it, so
-        two events on the same case never overwrite each other. Other cases are not blocked."""
+        two events on the same case never overwrite each other. Other cases are not blocked.
+        Reentrant: code already holding the case's lock in this thread does not wait again."""
+        held = _held_locks()
+        if case_id in held:
+            yield
+            return
+        held.add(case_id)
+        try:
+            with self._lock(case_id):
+                yield
+        finally:
+            held.discard(case_id)
+
+    @contextmanager
+    def _lock(self, case_id: str) -> Iterator[None]:
         path = self.root / "locks" / f"{case_id}.lock"
         path.parent.mkdir(parents=True, exist_ok=True)
         busy = path.with_suffix(".busy")  # "being processed" marker for the buyer UI
@@ -205,6 +230,57 @@ class CaseStore:
         rows = [r for r in rows if r["id"] != supplier.id] + [supplier.model_dump(mode="json")]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(rows, indent=2, ensure_ascii=False), "utf-8")
+
+    # --- Purchase memory (Phase 20): brute-force cosine over a small JSONL file -------------------
+
+    def _prices_path(self) -> Path:
+        return self.root / "price_history.jsonl"
+
+    def _price_rows(self) -> list[dict]:
+        path = self._prices_path()
+        return (
+            [json.loads(line) for line in path.read_text("utf-8").splitlines() if line]
+            if path.exists()
+            else []
+        )
+
+    def add_prices(self, records: list, model: str) -> int:
+        """(PriceRecord, vector) pairs; a source_ref already stored is skipped. Returns added."""
+        known = {r["record"]["source_ref"] for r in self._price_rows()}
+        added = 0
+        self.root.mkdir(parents=True, exist_ok=True)
+        with self._prices_path().open("a", encoding="utf-8") as file:
+            for record, vector in records:
+                if record.source_ref in known:
+                    continue
+                known.add(record.source_ref)
+                file.write(
+                    json.dumps(
+                        {"record": record.model_dump(mode="json"), "vector": vector, "model": model}
+                    )
+                    + "\n"
+                )
+                added += 1
+        return added
+
+    def search_prices(
+        self, vector: list[float], limit: int = 20, exclude_case: str | None = None
+    ) -> list[tuple]:
+        from procurement_agent.memory.embeddings import cosine
+        from procurement_agent.models.memory import PriceRecord
+
+        scored = [
+            (PriceRecord.model_validate(r["record"]), cosine(vector, r["vector"]))
+            for r in self._price_rows()
+            if exclude_case is None or r["record"].get("case_id") != exclude_case
+        ]
+        return sorted(scored, key=lambda pair: -pair[1])[:limit]
+
+    def count_prices(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for row in self._price_rows():
+            counts[row["record"]["source"]] = counts.get(row["record"]["source"], 0) + 1
+        return counts
 
     def chat(self):
         from procurement_agent.chat.store import ChatStore

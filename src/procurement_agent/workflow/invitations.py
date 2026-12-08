@@ -105,9 +105,11 @@ def invite_suppliers(
 
         case.state = CaseState.RECEIVING_QUOTES if case.quotes else CaseState.RFQ_SENT
         if case.comparison is not None:  # reception is open again: the ranking is provisional
-            case.comparison = compare_quotes(
-                case, config, datetime.now(UTC), ComparisonStatus.DRAFT
-            )
+            comparison = compare_quotes(case, config, datetime.now(UTC), ComparisonStatus.DRAFT)
+            from procurement_agent.memory.history import attach_history
+
+            attach_history(comparison, case, store)
+            case.comparison = comparison
         save_with_audit(case, store, "system", "reception_reopened", suppliers=new_ids)
         return case
 

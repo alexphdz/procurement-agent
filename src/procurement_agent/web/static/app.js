@@ -71,6 +71,7 @@ function setHeader(board) {
 
 function route() {
   if (location.hash.startsWith("#/suppliers")) return { page: "suppliers" };
+  if (location.hash.startsWith("#/history")) return { page: "history" };
   const match = location.hash.match(/^#\/cases\/(.+)$/);
   return match ? { page: "case", id: decodeURIComponent(match[1]) } : { page: "board" };
 }
@@ -79,9 +80,12 @@ async function refresh() {
   const r = route();
   if (chatOpen()) refreshChat();
   document.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("on",
-    (r.page === "suppliers") === a.getAttribute("href").includes("suppliers")));
+    a.getAttribute("href") === (r.page === "suppliers" ? "#/suppliers" : r.page === "history" ? "#/history" : "#/")));
   try {
-    if (r.page === "suppliers") {
+    if (r.page === "history") {
+      if (!view.querySelector(".history-page")) await renderHistory();
+      setHeader(await api("/api/board"));
+    } else if (r.page === "suppliers") {
       if (!view.querySelector(".suppliers-page")) await renderSuppliers();
       setHeader(await api("/api/board"));
     } else if (r.page === "case") {
@@ -402,7 +406,8 @@ function comparisonTable(detail, pick) {
   const cmp = detail.case.comparison;
   if (!cmp) return '<p class="muted">No comparison yet.</p>';
   const rows = [...cmp.rows].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
-  return `<table><tr>${pick ? "<th></th>" : ""}<th>Rank</th><th>Supplier</th><th class="num">Total</th><th class="num">Lead time</th><th>On time</th><th class="num">Score</th><th>Notes</th></tr>
+  const base = (cmp.history || [])[0];
+  return `<table><tr>${pick ? "<th></th>" : ""}<th>Rank</th><th>Supplier</th><th class="num">Total</th><th class="num">Lead time</th><th>On time</th><th class="num">Score</th><th>Vs past purchases</th><th>Notes</th></tr>
     ${rows.map((r) => `<tr class="${pick ? "pick" : ""}" data-supplier="${esc(r.supplier_id)}">
       ${pick ? `<td><input type="radio" name="supplier" data-keep="supplier" value="${esc(r.supplier_id)}" data-rank="${r.rank ?? ""}" ${r.rank === 1 ? "checked" : ""}></td>` : ""}
       <td>${r.rank ?? '<span class="badge bad">not comparable</span>'}</td>
@@ -411,8 +416,22 @@ function comparisonTable(detail, pick) {
       <td class="num">${r.lead_time_days ?? "—"} d</td>
       <td>${r.on_time === true ? "✓" : r.on_time === false ? '<span style="color:var(--bad)">late</span>' : "—"}</td>
       <td class="num">${r.score != null ? (r.score * 100).toFixed(1) : "—"}</td>
+      <td>${historyBadge(r, cmp)}</td>
       <td class="small">${[...(r.reasons || []), ...(r.warnings || [])].map((w) => `<div>${esc(w)}</div>`).join("")}</td></tr>`).join("")}</table>
-    <p class="muted small">${esc(cmp.summary)}</p>`;
+    <p class="muted small">${esc(cmp.summary)}</p>
+    ${base && base.n ? `<p class="small">📈 <b>Past purchases</b> of similar items (${base.n}, ${esc(base.unit)} in ${esc(base.currency)}): median <b>${money(base.median, base.currency)}</b> · last ${money(base.last_price, base.currency)} (${esc(base.last_date)}, ${esc(base.last_supplier)}). <a href="#/history">See history</a></p>`
+      : base ? '<p class="small muted">📈 No comparable past purchases of this item yet.</p>' : ""}`;
+}
+
+// This quote's unit price vs similar past purchases (computed by code, Phase 20).
+function historyBadge(row, cmp) {
+  const h = (row.history || [])[0];
+  const base = (cmp.history || [])[0];
+  if (!h || !base || !base.n || h.vs_median_pct == null) return '<span class="muted small">—</span>';
+  const v = h.vs_median_pct;
+  const cls = v <= -2 ? "ok" : v >= 5 ? "bad" : "demo";
+  const tip = `${v > 0 ? "+" : ""}${v}% vs median ${base.median}; ${h.vs_last_pct > 0 ? "+" : ""}${h.vs_last_pct}% vs last (${base.last_date})`;
+  return `<span class="badge ${cls}" title="${esc(tip)}">${v > 0 ? "+" : ""}${v.toFixed(1)}% vs median</span>`;
 }
 
 function choosePanel(detail) {
@@ -798,6 +817,77 @@ function drawImport() {
       toast(`Imported: ${counts.added} new, ${counts.updated} updated`);
       importPreview = null; await renderSuppliers();
     } catch (e) { toast(e.message, true); ev.target.disabled = false; }
+  });
+}
+
+// --- Purchase history (Phase 20) ----------------------------------------------------------------
+
+let historyPreview = null;
+
+async function renderHistory() {
+  const stats = await api("/api/memory/stats");
+  const total = Object.values(stats.by_source).reduce((a, b) => a + b, 0);
+  const label = { quote: "quotes received", po: "purchase orders", import: "imported", demo: "demo (synthetic)" };
+  view.innerHTML = `<div class="suppliers-page history-page">
+    <div class="row"><h1 style="font-size:20px">Purchase history</h1><span class="muted">${total} prices · ${Object.entries(stats.by_source).map(([k, v]) => `${v} ${label[k] || k}`).join(" · ") || "empty"}</span></div>
+    <p class="muted small">Every quote received and every PO sent is remembered. Similar items are found by meaning (any language); prices are only compared in the same unit and currency.</p>
+    <form id="h-form" class="toolbar">
+      <input type="text" id="h-q" placeholder="e.g. guantes de nitrilo talla M" style="min-width:320px">
+      <input type="text" id="h-unit" placeholder="Unit (box, kg…)" style="min-width:120px">
+      <input type="text" id="h-cur" placeholder="Currency" style="min-width:90px">
+      <button class="btn primary">Find similar purchases</button>
+      <span class="spacer"></span>
+      <label class="btn">Import history (Excel/CSV)<input type="file" id="h-file" accept=".csv,.xlsx" hidden></label>
+      ${stats.by_source.demo ? "" : '<button type="button" class="btn" id="h-demo" title="Synthetic history labelled demo, for testing">Load demo history</button>'}
+    </form>
+    <div id="h-import"></div><div id="h-result"></div></div>`;
+  view.querySelector("#h-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const params = new URLSearchParams({ q: view.querySelector("#h-q").value, unit: view.querySelector("#h-unit").value, currency: view.querySelector("#h-cur").value });
+    try { drawHistoryResult(await api(`/api/memory/search?${params}`)); } catch (err) { toast(err.message, true); }
+  });
+  view.querySelector("#h-file").addEventListener("change", async (e) => {
+    const data = new FormData(); data.append("file", e.target.files[0]);
+    try { historyPreview = await api("/api/memory/import/preview", { method: "POST", body: data }); drawHistoryImport(); }
+    catch (err) { toast(err.message, true); }
+  });
+  view.querySelector("#h-demo")?.addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    const result = await post("/api/memory/demo");
+    toast(`Demo history loaded: ${result.added} prices`); view.innerHTML = ""; renderHistory();
+  });
+}
+
+function drawHistoryResult(r) {
+  const s = r.stats;
+  view.querySelector("#h-result").innerHTML = `<div class="panel">
+    ${s.n ? `<div class="row" style="gap:18px"><div><div class="muted small">Median</div><b style="font-size:18px">${money(s.median, r.currency)}</b></div>
+      <div><div class="muted small">Last</div><b>${money(s.last.unit_price, r.currency)}</b> <span class="muted small">${esc(s.last.date)} · ${esc(s.last.supplier)}</span></div>
+      <div><div class="muted small">Min – max</div>${money(s.min)} – ${money(s.max)}</div>
+      <div><div class="muted small">Comparable prices</div>${s.n} in ${esc(r.unit || "any unit")} · ${esc(r.currency || "any currency")}</div></div>`
+      : '<p class="muted">No comparable prices (try without unit/currency, or another description).</p>'}
+    ${r.not_comparable ? `<p class="small muted">${r.not_comparable} similar purchase(s) in another unit or currency: shown, not compared.</p>` : ""}
+    <table><tr><th>Date</th><th>Item</th><th>Supplier</th><th class="num">Unit price</th><th>Source</th><th class="num">Similarity</th></tr>
+    ${r.matches.map((m) => `<tr><td>${esc(m.date)}</td><td>${esc(m.description)}<div class="muted small">${esc(m.specifications)}</div></td><td>${esc(m.supplier)}</td>
+      <td class="num">${money(m.unit_price, m.currency)} / ${esc(m.unit)}</td><td><span class="badge ${m.bought ? "ok" : "demo"}">${esc(m.source)}${m.bought ? " · bought" : ""}</span>${m.case_id ? ` <a class="mono small" href="#/cases/${encodeURIComponent(m.case_id)}">${esc(m.case_id)}</a>` : ""}</td>
+      <td class="num">${m.similarity.toFixed(2)}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">Nothing similar found.</td></tr>'}</table></div>`;
+}
+
+function drawHistoryImport() {
+  const p = historyPreview;
+  const box = view.querySelector("#h-import");
+  box.innerHTML = `<div class="panel action-panel"><h2>Import preview</h2>
+    <p class="small"><b>${p.summary.add}</b> prices to add · <b style="color:var(--bad)">${p.summary.reject}</b> rejected. Nothing is saved until you confirm.</p>
+    <table><tr><th>Row</th><th>Item</th><th class="num">Unit price</th><th>Date</th><th>Supplier</th></tr>
+    ${p.rows.map((r) => r.action === "reject"
+      ? `<tr class="row-reject"><td>${r.row}</td><td colspan="4" style="color:var(--bad)">${esc(r.reason)}</td></tr>`
+      : `<tr class="row-add"><td>${r.row}</td><td>${esc(r.record.description)}</td><td class="num">${money(r.record.unit_price, r.record.currency)} / ${esc(r.record.unit)}</td><td>${esc(r.record.at)}</td><td>${esc(r.record.supplier_name)}</td></tr>`).join("")}</table>
+    <div class="row end"><button class="btn" id="hi-cancel">Cancel</button><button class="btn primary" id="hi-apply" ${p.summary.add ? "" : "disabled"}>Import ${p.summary.add} prices</button></div></div>`;
+  box.querySelector("#hi-cancel").addEventListener("click", () => { historyPreview = null; box.innerHTML = ""; });
+  box.querySelector("#hi-apply").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try { const r = await post("/api/memory/import/apply", { token: historyPreview.token }); toast(`Imported ${r.added} prices`); historyPreview = null; view.innerHTML = ""; renderHistory(); }
+    catch (err) { toast(err.message, true); e.target.disabled = false; }
   });
 }
 

@@ -77,8 +77,13 @@ def run_rfq_agent(
 
     if case.state == CaseState.RFQ_DRAFTING:
         _fail(case, store, "Agent stopped without submitting the RFQ for approval")
-    store.save(case)
-    return case
+    # The draft was already submitted (and saved): the buyer may have acted on it meanwhile.
+    # Only the agent's closing note is added to the LATEST case — never an older copy.
+    with store.lock(case.case_id):
+        latest = store.load(case.case_id)
+        latest.agent_note = case.agent_note
+        store.save(latest)
+    return latest
 
 
 def _fail(case: Case, store: CaseStore, reason: str) -> None:

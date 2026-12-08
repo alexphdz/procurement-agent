@@ -15,3 +15,8 @@ def llm_settings(monkeypatch, tmp_path):
     # Tests never touch the real database, even if .env sets DATABASE_URL (empty = files;
     # load_dotenv does not override a variable that is already set).
     monkeypatch.setenv("DATABASE_URL", "")
+    # Purchase memory: deterministic fake embeddings, never AWS.
+    monkeypatch.setenv("PROCURE_EMBEDDINGS", "fake")
+    from procurement_agent.memory.embeddings import default_embedder
+
+    default_embedder.cache_clear()

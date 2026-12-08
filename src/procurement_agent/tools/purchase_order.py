@@ -122,6 +122,9 @@ def send_purchase_order(
         documents=[str(p) for p in documents],
         message_id=result.message_id,
     )
+    from procurement_agent.memory.history import record_case_prices_safely
+
+    record_case_prices_safely(case, store)  # what we actually bought (Phase 20)
     return documents
 
 

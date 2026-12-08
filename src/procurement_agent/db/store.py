@@ -22,6 +22,7 @@ from procurement_agent.db.schema import (
     chat_messages,
     email_messages,
     organizations,
+    price_history,
     requesters,
     suppliers,
     usage_records,
@@ -118,7 +119,7 @@ class PgCaseStore(CaseStore):
         return result
 
     @contextmanager
-    def lock(self, case_id: str) -> Iterator[None]:
+    def _lock(self, case_id: str) -> Iterator[None]:
         """Postgres advisory lock on (organization, case): works across processes and servers.
         The `.busy` marker file still tells the buyer UI the case is being processed."""
         busy = self.root / "locks" / f"{case_id}.busy"
@@ -331,6 +332,53 @@ class PgCaseStore(CaseStore):
                 ).first()
                 is not None
             )
+
+    # --- Purchase memory (Phase 20): pgvector cosine search -------------------------------------
+
+    def add_prices(self, records: list, model: str) -> int:
+        added = 0
+        with self.engine.begin() as db:
+            for record, vector in records:
+                result = db.execute(
+                    pg_insert(price_history)
+                    .values(
+                        organization_id=self.org,
+                        embedding=vector,
+                        embedding_model=model,
+                        **record.model_dump(),
+                    )
+                    .on_conflict_do_nothing()
+                    .returning(price_history.c.id)
+                )
+                added += len(result.fetchall())  # 0 when the source_ref already existed
+        return added
+
+    def search_prices(
+        self, vector: list[float], limit: int = 20, exclude_case: str | None = None
+    ) -> list[tuple]:
+        from procurement_agent.models.memory import PriceRecord
+
+        distance = price_history.c.embedding.cosine_distance(vector)
+        query = select(price_history, (1 - distance).label("similarity")).where(
+            price_history.c.organization_id == self.org
+        )
+        if exclude_case is not None:
+            query = query.where(
+                (price_history.c.case_id.is_(None)) | (price_history.c.case_id != exclude_case)
+            )
+        with self.engine.connect() as db:
+            rows = db.execute(query.order_by(distance).limit(limit)).mappings().all()
+        fields = PriceRecord.model_fields
+        return [(PriceRecord(**{k: r[k] for k in fields}), float(r["similarity"])) for r in rows]
+
+    def count_prices(self) -> dict[str, int]:
+        with self.engine.connect() as db:
+            rows = db.execute(
+                select(price_history.c.source, func.count())
+                .where(price_history.c.organization_id == self.org)
+                .group_by(price_history.c.source)
+            )
+            return {source: count for source, count in rows}
 
     def chat(self) -> "PgChatStore":
         return PgChatStore(self)

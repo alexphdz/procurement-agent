@@ -2,11 +2,13 @@
 Cases keep their full content as JSONB (the Pydantic model stays the boundary); the columns
 next to it are what we filter and sort by."""
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
     Column,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -169,4 +171,27 @@ suppliers = Table(  # Phase 19: the supplier directory
     Column("source", String(20), nullable=False, server_default="manual"),  # seed/import/manual
     Column("updated_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
     UniqueConstraint("organization_id", "supplier_id"),
+)
+
+price_history = Table(  # Phase 20: purchase memory
+    "price_history",
+    metadata,
+    Column("id", BigInteger, primary_key=True, autoincrement=True),
+    _org(),
+    Column("source", String(10), nullable=False),  # quote / po / import / demo
+    Column("source_ref", String(300), nullable=False),
+    Column("case_id", String(100)),
+    Column("supplier_id", String(60)),
+    Column("supplier_name", String(300), nullable=False),
+    Column("description", Text, nullable=False),
+    Column("specifications", Text, nullable=False, server_default=""),
+    Column("quantity", Float),
+    Column("unit", String(30), nullable=False),
+    Column("unit_price", Float, nullable=False),
+    Column("currency", String(3), nullable=False),
+    Column("at", Date, nullable=False),
+    Column("awarded", Boolean, nullable=False, server_default="false"),
+    Column("embedding", Vector(1024), nullable=False),
+    Column("embedding_model", String(100), nullable=False),
+    UniqueConstraint("organization_id", "source_ref"),
 )
