@@ -65,13 +65,18 @@ src/procurement_agent/
 │   ├── purchase_order.py   draft_purchase_order (code + LLM cover text), HUMAN: edit/approve/reject PO
 │   ├── pipeline.py         run_pipeline (intake → agent → approval gate), approve_and_send
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
-├── cli.py                  `procure` CLI: run, simulate-replies, quotes, compare, select, po, approve-po, reject-po, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
+├── cli.py                  `procure` CLI: serve, inbox, run, simulate-replies, quotes, compare, select, po, approve-po, reject-po, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
 ├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
 ├── reports/                Same tables rendered in every configured format
 │   ├── common.py           Table, ReportTables, format_cell, write_report (renderer registry)
 │   ├── comparison_report.py  comparison tables → write_comparison_reports
 │   ├── purchase_order_report.py  PO tables → write_purchase_order_documents
 │   └── xlsx.py · docx.py · pdf.py   one renderer per format
+├── mail/                   Real email (Phase 6)
+│   ├── addresses.py        buyer/reply addresses (pa-alexis+<token>@quoly.app), test inboxes
+│   ├── senders.py          deliver(): outbox record + Mailgun (mailgun mode), recipient allowlist
+│   └── inbound.py          signed webhook handling: signature, replay, not-ours, dedup, inbox, quotes
+├── server.py               FastAPI: POST /webhooks/mailgun/inbound, GET /health (`procure serve`)
 ├── simulation/             THE OUTSIDE WORLD, not the agent (sandbox, CLI, evals)
 │   └── suppliers.py        choose_facts (code, seeded, quirks) → write_reply (LLM text) → simulate_replies
 └── config.py               BuyerConfig: loads config/buyer.json (sites → country, currency, incoterm, limits)
@@ -136,3 +141,12 @@ COMPARISON_READY ──⏸ human: select_supplier (reason unless rank 1)──�
   ⏸ human: approve_and_send_po (approve_po → send_purchase_order, hash checked) | reject_po
   ──► PO_SENT: outbox email + PO documents (purchase_order_formats)
 ```
+
+## Phase 6 flow: real email (test phase)
+```
+send_rfq → deliver(): From pa-alexis@quoly.app, Reply-To pa-alexis+<token>@quoly.app (one per supplier)
+   → Mailgun → test inbox (Gmail) → supplier replies
+   → Mailgun forwarding rule pa-*@quoly.app (Store message) → POST /webhooks/mailgun/inbound
+   → signature ✓, ours ✓, new Message-Id ✓ → inbox → token → case + supplier → quote workflow
+```
+`email.mode` (config, overridden by PROCURE_EMAIL_MODE): simulated (default, offline) | mailgun.

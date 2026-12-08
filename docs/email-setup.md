@@ -68,23 +68,32 @@ If Mailgun says the account can only send to authorized recipients:
 **Send** → **Sending** → **Domain settings** / **Overview** → **Authorized Recipients** → add your
 buyer email and every address that will play a supplier, and accept each confirmation email.
 
-## Step 5 — Route (later, when I give you the webhook URL)
+## Step 5 — Inbound forwarding rule (done 2026-12-08)
 
-The free plan allows one route, and Quoly already uses it:
-`match_recipient("rfq-qa-.*@quoly.app")` → `forward(<Quoly Lambda URL>)`.
+The free plan's single *route* is Quoly's, so we use a **forwarding rule** instead (it did not
+count against the route limit):
 
-When our server and tunnel are running I will give you a URL. Then **edit that same route**:
+1. Mailgun → **Receive** → **Receiving** → **Forwarding rules** → **Create forwarding rule**.
+2. **Recipient pattern**: `pa-*@quoly.app`
+3. **Action type**: **Store message**
+4. **Notification URL**: `https://<tunnel host>/webhooks/mailgun/inbound`
+5. **Create**.
 
-1. Mailgun → **Receive** → **Receiving** → **Routes** → click the existing route.
-2. **Expression**: change to `match_recipient("(rfq-qa-|pa-).*@quoly.app")`
-3. **Actions**: keep the Quoly forward and **add a second Forward** with our URL:
-   `https://<URL I give you>/webhooks/mailgun/inbound`
-4. Save. Use **Test your route** (bottom of the page) with `pa-test@quoly.app` and
-   `rfq-qa-test@quoly.app`: both must match.
+Quoly's route (`rfq-qa-.*`) is untouched, so neither project receives the other's email.
+The tunnel URL changes when ngrok restarts: update the Notification URL then.
 
-Note: with one route, both webhooks receive both prefixes. Each project ignores addresses that
-are not its own (ours drops anything that is not `pa-…` without storing it). Before editing the
-route, confirm Quoly's webhook tolerates unknown addresses (I can check that in its code).
+## Running the real test
+
+```bash
+uv run procure serve                       # webhook server on :8000
+ngrok http 8000                            # public URL → Notification URL of the rule
+PROCURE_EMAIL_MODE=mailgun uv run procure run demo/requests/01_gloves_rfq.txt --replace
+PROCURE_EMAIL_MODE=mailgun uv run procure approve PR-26-9001 --by Alexis   # RFQ emails go out
+# reply from Gmail to each RFQ email, then:
+uv run procure inbox && uv run procure compare PR-26-9001
+```
+Or set `PROCURE_EMAIL_MODE=mailgun` in `.env` and use the sandbox (no supplier simulator in that
+mode; press 🔄 Refresh after replying).
 
 ## Step 6 — Send me (no secrets)
 
@@ -96,9 +105,9 @@ route, confirm Quoly's webhook tolerates unknown addresses (I can check that in 
 
 ## Checklist
 
-- [ ] Step 1: Private Email MX removed; `dig` shows only Mailgun
-- [ ] Step 2: `quoly.app` verified in Mailgun
-- [ ] Step 3: four values in `.env`
+- [x] Step 1: Private Email MX removed; `dig` shows only Mailgun
+- [x] Step 2: `quoly.app` verified in Mailgun
+- [x] Step 3: four values in `.env`
 - [ ] Step 4: authorized recipients (only if required)
-- [ ] Step 5: route edited (later, with the URL I give you)
-- [ ] Step 6: info sent
+- [x] Step 5: forwarding rule `pa-*@quoly.app` → Store message → webhook URL
+- [x] Step 6: info sent

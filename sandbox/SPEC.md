@@ -52,5 +52,11 @@ The whole pre-MVP flow is visible end to end.
 - WHEN the user opens "Raw" on a stage THE SANDBOX SHALL show the stored JSON of that stage.
 - THE SANDBOX SHALL NOT show stages the agent cannot perform yet, nor let the user act as the agent.
 
+## Email modes
+- simulated (default): after approval the simulated suppliers reply automatically.
+- mailgun (`PROCURE_EMAIL_MODE=mailgun`): RFQ/PO go out as real emails (allowlist applies); no
+  simulator; stage 9 waits for real replies with a 🔄 Refresh button; the sidebar shows the
+  mode and the buyer's inbox.
+
 ## Maintenance rule
 Every phase that teaches the agent a new stage adds its card here, as part of closing the phase.

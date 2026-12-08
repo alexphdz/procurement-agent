@@ -11,8 +11,10 @@ from pathlib import Path
 
 import streamlit as st
 
-from procurement_agent.config import load_buyer_config
+from procurement_agent.config import EmailMode, load_buyer_config
 from procurement_agent.llm.client import ClaudeLLM, model_name
+from procurement_agent.mail.addresses import buyer_address, effective_supplier_email
+from procurement_agent.mail.inbound import read_inbox
 from procurement_agent.models import NextAction
 from procurement_agent.models.rfq import Case, CaseState
 from procurement_agent.rules.reception import quote_status
@@ -328,8 +330,11 @@ def render_rfq(case: Case) -> None:
         f"**{rfq.rfq_id}** · by **{rfq.author}** · hash `{rfq.content_hash()[:12]}` · "
         f"invited: {', '.join(f'{i} ({suppliers[i].name})' for i in rfq.supplier_ids)}"
     )
-    box.caption(f"What {suppliers[rfq.supplier_ids[0]].name} will receive:")
-    box.code(render_rfq_message(rfq, suppliers[rfq.supplier_ids[0]]), language=None)
+    settings = load_buyer_config().email
+    first = suppliers[rfq.supplier_ids[0]]
+    to = effective_supplier_email(first, list(suppliers), settings)
+    box.caption(f"What {first.name} will receive (from {buyer_address(settings)}):")
+    box.code(render_rfq_message(rfq, first, to_address=to), language=None)
 
 
 def render_approval(case: Case) -> None:
@@ -360,6 +365,11 @@ def render_approval(case: Case) -> None:
     col2.button("❌ Reject", on_click=decide, args=(reject_rfq, case.case_id, name, comment))
 
 
+def real_email() -> bool:
+    """mailgun mode: real emails out, real replies in (no supplier simulator)."""
+    return load_buyer_config().email.mode == EmailMode.MAILGUN
+
+
 def decide(action, case_id: str, name: str, *extra) -> None:
     store = get_store()
     try:
@@ -367,8 +377,8 @@ def decide(action, case_id: str, name: str, *extra) -> None:
     except ValueError as error:  # RfqError and other refusals
         st.session_state.flash = f"Refused: {error}"
         return
-    if action is approve_and_send:
-        st.session_state.simulate = case_id  # the outside world answers on the next run
+    if action is approve_and_send and not real_email():
+        st.session_state.simulate = case_id  # simulated suppliers answer on the next run
 
 
 def run_supplier_simulation(case_id: str) -> None:
@@ -398,10 +408,15 @@ def render_sent(case: Case) -> None:
 
 
 def render_quotes(case: Case) -> None:
-    box = stage("9. Quotes received (suppliers simulated)", key="quotes")
+    origin = "real email" if real_email() else "suppliers simulated"
+    box = stage(f"9. Quotes received ({origin})", key="quotes")
     rfq = case.current_rfq
+    if real_email() and case.state in (CaseState.RFQ_SENT, CaseState.RECEIVING_QUOTES):
+        box.info("Waiting for real supplier replies. Press 🔄 Refresh after replying.")
+        box.button("🔄 Refresh", key="refresh-quotes")
     if not case.quotes and case.state == CaseState.RFQ_SENT:
-        box.caption("Waiting for supplier replies.")
+        if not real_email():
+            box.caption("Waiting for supplier replies.")
         return
     latest = max((q.received_at for q in case.quotes), default=None)
     if latest:
@@ -654,6 +669,19 @@ st.sidebar.title("Procurement sandbox")
 st.sidebar.caption(
     f"Watch the agent work. Model: `{model_name()}`. Re-running a request replaces it."
 )
+settings = load_buyer_config().email
+mode_label = "📧 REAL email (Mailgun)" if real_email() else "🧪 simulated email"
+st.sidebar.markdown(f"**{mode_label}** · buyer `{buyer_address(settings)}`")
+with st.sidebar.expander(f"Inbox of {buyer_address(settings)}"):
+    messages = read_inbox(get_store(), settings.buyer_mailbox)
+    if not messages:
+        st.caption("Empty.")
+    for message in reversed(messages[-20:]):
+        payload = message["payload"]
+        st.markdown(
+            f"**{payload['subject']}**  \n{payload['from_email']} · `{message.get('status', '')}`"
+        )
+    st.button("🔄 Refresh inbox", key="refresh-inbox")
 choice = pick_request()
 if isinstance(choice, Path):
     with st.sidebar.expander("Preview"):

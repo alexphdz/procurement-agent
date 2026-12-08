@@ -173,3 +173,26 @@ def test_choose_supplier_then_approve_and_send_the_po(runtime):
     text = " ".join(m.value for m in app.markdown)
     assert "14. Purchase order sent" in text
     assert any(b.label == "⬇ PO PDF" for b in app.get("download_button"))
+
+
+def test_real_email_mode_waits_for_real_replies_instead_of_simulating(runtime, monkeypatch):
+    sent = []
+    monkeypatch.setenv("PROCURE_EMAIL_MODE", "mailgun")
+    monkeypatch.setattr(
+        "procurement_agent.mail.senders.MailgunSender.from_env",
+        classmethod(
+            lambda cls: type("Fake", (), {"send": lambda self, e: sent.append(e) or "id"})()
+        ),
+    )
+    _pending(runtime)
+    app = _open("PR-26-9001")
+    app.text_input(key="approver").input("Alexis").run()
+    app = next(b for b in app.button if b.label.startswith("✅")).click().run()
+    app = app.run()
+
+    assert not app.exception
+    assert len(sent) == 2  # one real email per supplier (fake Mailgun)
+    case = runtime.load("PR-26-9001")
+    assert case.state == "RFQ_SENT" and case.quotes == []  # no simulated replies
+    assert any("Waiting for real supplier replies" in i.value for i in app.info)
+    assert any("REAL email" in m.value for m in app.sidebar.markdown)

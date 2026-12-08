@@ -37,3 +37,5 @@ uv run procure delete PR-26-9001                        # 9. delete to try again
 ```
 
 Prefer a visual view? `uv run streamlit run sandbox/app.py`: pick a request, press ▶ Run agent and watch each stage.
+
+Real email (Mailgun) test: see `docs/email-setup.md` → *Running the real test*.

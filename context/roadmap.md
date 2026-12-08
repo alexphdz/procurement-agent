@@ -27,7 +27,8 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
 - **Reject with feedback**: the buyer rejects with comments and the agent redrafts (today reject is terminal).
 - **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
-- **Real email (next, test phase)**: Mailgun on `quoly.app` (shared with Quoly, addresses prefixed `pa-`), sending via API, the shared inbound route → signed webhook (FastAPI) through a tunnel, per-RFQ reply address with a random token, recipient allowlist, Message-Id dedup. Setup guide: `docs/email-setup.md`.
+- **Real email (test phase) ✅ 2026-12-08**: Mailgun on `quoly.app` (shared with Quoly, addresses prefixed `pa-`), sending via API, a forwarding rule `pa-*@quoly.app` → signed webhook (FastAPI) through a tunnel, per-RFQ reply address with a random token, recipient allowlist, Message-Id dedup. Setup guide: `docs/email-setup.md`.
+- **Attach documents to emails**: the PO PDF (and optionally the RFQ) as an attachment; today the details are in the email body.
 - **Email in production**: hosted webhook server (no tunnel), receive-fast/process-in-queue, raw message storage + retention, bounce/complaint handling, per-client verified subdomains (`rfq.client.com`), paid Mailgun plan, secrets manager, per-tenant config in a database, SPF/DKIM/DMARC checks on inbound, prompt-injection hardening, quote attachments (PDF/XLSX).
 - **Recommendation memo**: the LLM writes the buyer a short recommendation from the computed comparison; code checks every number it mentions exists in the table.
 - **Real notifications**: email/Slack to the buyer when the comparison is ready (today: entry on the case + audit).
