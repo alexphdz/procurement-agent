@@ -44,6 +44,7 @@ src/procurement_agent/
 ├── llm/
 │   ├── client.py           Claude calls: extract (messages.parse) and run_turn (tool use). Only API caller.
 │   │                       Model and max tokens from env: PROCURE_LLM_MODEL, PROCURE_LLM_MAX_TOKENS.
+│   ├── usage.py            AI cost: usage_scope (purpose/case/run), UsageLog (runtime/usage.jsonl), summarize
 │   └── prompts/
 │       ├── extract_purchase_request.md
 │       ├── rfq_agent.md
@@ -66,7 +67,7 @@ src/procurement_agent/
 │   ├── purchase_order.py   draft_purchase_order (code + LLM cover text), HUMAN: edit/approve/reject PO
 │   ├── pipeline.py         run_pipeline (intake → agent → approval gate), approve_and_send
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
-├── cli.py                  `procure` CLI: serve, inbox, reprocess, run, simulate-replies, quotes, compare, select, po, approve-po, reject-po, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
+├── cli.py                  `procure` CLI: costs, serve, inbox, reprocess, run, simulate-replies, quotes, compare, select, po, approve-po, reject-po, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
 ├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
 ├── reports/                Same tables rendered in every configured format
 │   ├── common.py           Table, ReportTables, format_cell, write_report (renderer registry)
@@ -86,6 +87,7 @@ src/procurement_agent/
 ```
 
 ## Outside `src/`
+- `config/llm_prices.json` — USD per million tokens per model (input, output, cache); no prices in code
 - `config/buyer.json` — buyer settings (company sites, currency per country, DAP, response days, 2–4 suppliers)
 - `data/suppliers.json` — simulated supplier database (29 fictitious suppliers, 1 inactive)
 - `sandbox/` — local Streamlit UI to WATCH the agent (observation only, `SPEC.md`, `app.py`); no business logic
@@ -169,3 +171,9 @@ email to pa-alexis@quoly.app (no token) → webhook → inbox
 - Code checks hold even if the model is fooled: quote prices/costs and request quantities must be
   written in the source text (UNGROUNDED_VALUE / missing); the RFQ message cannot contain links,
   emails or phones; text addressed to the AI is flagged SUSPICIOUS_CONTENT / security_flags.
+
+## Phase 10: AI cost tracking
+Every response of `ClaudeLLM` (extract and run_turn) appends a record to `runtime/usage.jsonl`:
+model, purpose, case, run, tokens, latency, cost (from `config/llm_prices.json`). Call sites set
+`usage_scope(purpose=…, case_id=…)`; the request extraction runs before the case exists and is
+linked to it afterwards. `procure costs [--case|--run]`; eval scripts print their run cost.

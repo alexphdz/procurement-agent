@@ -27,6 +27,7 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
 - **Reject with feedback**: the buyer rejects with comments and the agent redrafts (today reject is terminal).
 - **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
+- **AI cost tracking ✅ 2026-12-08**: every call recorded (tokens, latency, cost by purpose/case/run); `procure costs`.
 - **Prompt-injection hardening ✅ 2026-12-08**: delimited data, grounding, RFQ message guard, detector, adversarial eval (10/10 resisted).
 - **Email attachments ✅ 2026-12-08**: PDF/XLSX/text read for requests and quotes (OCR and DOCX later).
 - **Purchase requests by email ✅ 2026-12-08**: allowed requesters, replies recognized, `procure reprocess`.
@@ -36,8 +37,6 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Email in production**: hosted webhook server (no tunnel), receive-fast/process-in-queue, raw message storage + retention, bounce/complaint handling, per-client verified subdomains (`rfq.client.com`), paid Mailgun plan, secrets manager, per-tenant config in a database, SPF/DKIM/DMARC checks on inbound, a larger adversarial eval from real attempts, OCR for scanned PDFs/images, attachment virus scanning.
 - **Recommendation memo**: the LLM writes the buyer a short recommendation from the computed comparison; code checks every number it mentions exists in the table.
 - **Real notifications**: email/Slack to the buyer when the comparison is ready (today: entry on the case + audit).
-- **Model gateway (AI cost tracking)**: a single layer for every LLM call that records tokens,
-  cost, latency and model per call, tagged by case, stage (intake, RFQ agent, …) and eval run;
-  cost per completed request and per phase; budgets/alerts; later model routing and fallback.
-  Entry point already centralized in `llm/client.py` (the only module calling the API).
+- **Model gateway — next steps**: budgets/alerts per case or month, model routing (e.g. Haiku for
+  extraction, Opus where needed) and fallback. Step 1 (cost tracking) is done.
 - FX conversion, price breaks/MOQ, per-item award, per-field text evidence.

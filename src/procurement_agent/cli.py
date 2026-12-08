@@ -353,6 +353,37 @@ def cmd_reprocess(args: argparse.Namespace) -> None:
     print(f"{result.status}: {result.detail}")
 
 
+def cmd_costs(args: argparse.Namespace) -> None:
+    """AI cost: totals per purpose and model, for everything, one case or one run."""
+    from procurement_agent.llm.usage import UsageLog, summarize
+
+    records = UsageLog(_store().root / "usage.jsonl").read()
+    summary = summarize(records, case_id=args.case, run=args.run)
+    scope = f"case {args.case}" if args.case else (f"run {args.run}" if args.run else "all calls")
+    print(
+        f"AI cost — {scope}: {summary['calls']} calls, "
+        f"{summary['input_tokens']:,} in / {summary['output_tokens']:,} out tokens, "
+        f"${summary['cost_usd']:.4f} USD"
+    )
+    if summary["unpriced_calls"]:
+        print(f"  ⚠ {summary['unpriced_calls']} calls without a configured price (not counted)")
+    for title, key in (("By purpose", "by_purpose"), ("By model", "by_model")):
+        print(f"\n{title}:")
+        for name, row in summary[key].items():
+            print(f"  {name:<28} {row['calls']:>4} calls  ${row['cost_usd']:.4f}")
+    if not args.case and not args.run:
+        cases: dict[str, float] = {}
+        for record in records:
+            if record.get("case_id"):
+                cases[record["case_id"]] = cases.get(record["case_id"], 0) + (
+                    record["cost_usd"] or 0
+                )
+        if cases:
+            print("\nBy case:")
+            for case_id, cost in sorted(cases.items(), key=lambda item: -item[1]):
+                print(f"  {case_id:<28} ${cost:.4f}")
+
+
 def cmd_edit(args: argparse.Namespace) -> None:
     from procurement_agent.workflow.approvals import edit_rfq
 
@@ -529,6 +560,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("reprocess", help="Process a stored inbound email again (by Message-Id)")
     p.add_argument("message_id", help="Message-Id or a unique part of it")
     p.set_defaults(func=cmd_reprocess)
+
+    p = sub.add_parser("costs", help="AI cost per case, purpose and model")
+    p.add_argument("--case", help="Only this case")
+    p.add_argument("--run", help="Only this run, e.g. eval:quote")
+    p.set_defaults(func=cmd_costs)
 
     p = sub.add_parser("outbox", help="Show the messages sent for a case")
     p.add_argument("case_id")

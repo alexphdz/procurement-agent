@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 from procurement_agent.config import BuyerConfig
 from procurement_agent.llm.client import LLM, load_prompt
+from procurement_agent.llm.usage import usage_scope
 from procurement_agent.models import Currency, Supplier
 from procurement_agent.models.quote import WebhookPayload
 from procurement_agent.models.rfq import CaseState, Rfq
@@ -180,7 +181,10 @@ def write_reply(facts: QuoteFacts, rfq: Rfq, supplier: Supplier, llm: LLM) -> We
     ]
     if facts.freight is not None:
         lines.append(f"Freight charge: {facts.freight:.2f}")
-    email = llm.extract(load_prompt("simulate_supplier_reply"), "\n".join(lines), SimulatedEmail)
+    with usage_scope(purpose="simulated_supplier_email", case_id=rfq.case_id):
+        email = llm.extract(
+            load_prompt("simulate_supplier_reply"), "\n".join(lines), SimulatedEmail
+        )
     return WebhookPayload(
         from_email=supplier.email,
         to="purchasing@demo-manufacturing.example",

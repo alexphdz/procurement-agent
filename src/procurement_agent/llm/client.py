@@ -1,6 +1,7 @@
 """The ONLY module that calls the Claude API. Everything else receives an LLM via injection."""
 
 import os
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
@@ -8,6 +9,8 @@ from typing import Any, Protocol, TypeVar
 import anthropic
 from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
+
+from procurement_agent.llm.usage import UsageLog, record_call
 
 # Model settings come from the environment (.env), never from code. See .env.example.
 ENV_MODEL = "PROCURE_LLM_MODEL"
@@ -79,14 +82,33 @@ def load_prompt(name: str) -> str:
 
 
 class ClaudeLLM:
-    def __init__(self, model: str | None = None, max_output_tokens: int | None = None):
+    def __init__(
+        self,
+        model: str | None = None,
+        max_output_tokens: int | None = None,
+        usage_log: UsageLog | None = None,
+        client: Any = None,
+    ):
         load_dotenv()  # reads ANTHROPIC_API_KEY and the model settings from .env
-        self.client = anthropic.Anthropic()
+        self.client = client or anthropic.Anthropic()
         self.model = model or model_name()
         self.max_tokens = max_output_tokens or max_tokens()
+        self.usage_log = usage_log or UsageLog()
+
+    def _record(self, response: Any, started: float) -> None:
+        """Every response is recorded (tokens, latency, cost), even if its output is rejected."""
+        latency_ms = (time.perf_counter() - started) * 1000
+        record_call(
+            self.usage_log,
+            self.model,
+            response.usage,
+            latency_ms,
+            getattr(response, "_request_id", None),
+        )
 
     def extract(self, system_prompt: str, user_text: str, output_model: type[T]) -> T:
         """One structured-output call: the response is validated against `output_model`."""
+        started = time.perf_counter()
         try:
             response = self.client.messages.parse(
                 model=self.model,
@@ -98,6 +120,7 @@ class ClaudeLLM:
         except ValidationError as error:
             raise LLMOutputError(f"Output does not match {output_model.__name__}") from error
 
+        self._record(response, started)
         if response.stop_reason in ("refusal", "max_tokens"):
             raise LLMOutputError(f"Model stopped with stop_reason={response.stop_reason}")
         if response.parsed_output is None:
@@ -106,6 +129,7 @@ class ClaudeLLM:
 
     def run_turn(self, system_prompt: str, messages: list[dict], tools: list[dict]) -> LLMTurn:
         """One request with tools. The caller runs the tools and loops."""
+        started = time.perf_counter()
         response = self.client.messages.create(
             model=self.model,
             max_tokens=self.max_tokens,
@@ -113,6 +137,7 @@ class ClaudeLLM:
             messages=messages,
             tools=tools,
         )
+        self._record(response, started)
         if response.stop_reason in ("refusal", "max_tokens"):
             raise LLMOutputError(f"Model stopped with stop_reason={response.stop_reason}")
         return LLMTurn(

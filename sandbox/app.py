@@ -13,6 +13,7 @@ import streamlit as st
 
 from procurement_agent.config import EmailMode, load_buyer_config
 from procurement_agent.llm.client import ClaudeLLM, model_name
+from procurement_agent.llm.usage import UsageLog, summarize
 from procurement_agent.mail.addresses import buyer_address, effective_supplier_email
 from procurement_agent.mail.inbound import read_inbox
 from procurement_agent.models import NextAction
@@ -268,6 +269,14 @@ def render_decision(case: Case) -> None:
 
 def case_view(case: Case) -> None:
     st.header(f"Case {case.case_id}")
+    cost = summarize(UsageLog(get_store().root / "usage.jsonl").read(), case_id=case.case_id)
+    if cost["calls"]:
+        st.caption(
+            f"🤖 AI cost of this case: **${cost['cost_usd']:.4f}** · {cost['calls']} calls · "
+            + " · ".join(
+                f"{name} ${row['cost_usd']:.4f}" for name, row in cost["by_purpose"].items()
+            )
+        )
     if case.notifications:
         st.success(f"🔔 {case.notifications[-1].message}")
     render_received(case)

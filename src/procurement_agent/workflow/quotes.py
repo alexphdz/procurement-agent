@@ -6,6 +6,7 @@ from datetime import datetime
 
 from procurement_agent.config import BuyerConfig
 from procurement_agent.llm.client import LLM
+from procurement_agent.llm.usage import usage_scope
 from procurement_agent.models.comparison import ComparisonStatus, Notification
 from procurement_agent.models.quote import Quote, QuoteStatus, WebhookPayload
 from procurement_agent.models.rfq import AuditEvent, Case, CaseState
@@ -58,7 +59,8 @@ def receive_quote_webhook(
 
     rfq = case.current_rfq
     number = sum(q.supplier_id == supplier.id for q in case.quotes) + 1
-    quote = extract_quote(payload, rfq, supplier.id, llm, number)
+    with usage_scope(purpose="quote_extraction", case_id=case.case_id):
+        quote = extract_quote(payload, rfq, supplier.id, llm, number)
     quote.issues = flag_quote(quote, rfq)
     case.quotes.append(quote)
     case.state = CaseState.RECEIVING_QUOTES

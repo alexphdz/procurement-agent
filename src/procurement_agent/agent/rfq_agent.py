@@ -10,6 +10,7 @@ from datetime import date
 
 from procurement_agent.config import BuyerConfig
 from procurement_agent.llm.client import AgentLLM, load_prompt
+from procurement_agent.llm.usage import usage_scope
 from procurement_agent.models.rfq import Case, CaseState, ToolCall
 from procurement_agent.rules.guards import clean_for_prompt
 from procurement_agent.store import CaseStore
@@ -39,7 +40,8 @@ def run_rfq_agent(
     messages: list[dict] = [{"role": "user", "content": _brief(case, config)}]
 
     for _ in range(MAX_STEPS):
-        turn = llm.run_turn(system_prompt, messages, registry.api_tools(case.state))
+        with usage_scope(purpose="rfq_agent", case_id=case.case_id):
+            turn = llm.run_turn(system_prompt, messages, registry.api_tools(case.state))
         if not turn.tool_calls:
             case.agent_note = turn.text.strip() or None
             break

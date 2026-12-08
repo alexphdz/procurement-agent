@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from procurement_agent.llm.client import LLM
+from procurement_agent.llm.usage import UsageLog, link_scope_to_case, usage_scope
 from procurement_agent.models import InboundDocument, PurchaseRequest
 from procurement_agent.models.rfq import AuditEvent, Case, utc_now
 from procurement_agent.rules.next_action import decide_next_action
@@ -48,7 +49,8 @@ def intake_document(
 ) -> Case:
     """Extract → decide → store, from an already-read document (a file or an email)."""
     on_step("extract")
-    request = extract_purchase_request(doc, llm)
+    with usage_scope(purpose="request_extraction") as scope:
+        request = extract_purchase_request(doc, llm)
     on_step("decide")
     decision = decide_next_action(request)
     on_step("store")
@@ -66,6 +68,8 @@ def intake_document(
         decision=decision,
     )
     store.save(case)
+    # The extraction ran before the case ID existed: attribute its AI cost to the case now.
+    link_scope_to_case(UsageLog(store.root / "usage.jsonl"), scope, case_id)
     store.append_audit(
         AuditEvent(
             case_id=case_id,

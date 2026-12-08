@@ -180,5 +180,16 @@ def main() -> None:
     print(f"\nFull report: {out}")
 
 
+def _main_with_cost() -> None:
+    """Tag every LLM call of this run and print what the run cost."""
+    from procurement_agent.llm.usage import UsageLog, summarize, usage_scope
+
+    run = "eval:rfq:" + datetime.now().strftime("%Y%m%d_%H%M%S")
+    with usage_scope(run=run):
+        main()
+    cost = summarize(UsageLog().read(), run=run)
+    print(f"AI cost of this run ({run}): ${cost['cost_usd']:.4f} in {cost['calls']} calls")
+
+
 if __name__ == "__main__":
-    main()
+    _main_with_cost()

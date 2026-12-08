@@ -5,6 +5,7 @@ from pathlib import Path
 
 from procurement_agent.config import BuyerConfig, load_buyer_config
 from procurement_agent.llm.client import LLM, load_prompt
+from procurement_agent.llm.usage import usage_scope
 from procurement_agent.models.purchase_order import PoCoverMessage
 from procurement_agent.models.rfq import ApprovalDecision, ApprovalRecord, Case, CaseState, utc_now
 from procurement_agent.store import CaseStore
@@ -28,7 +29,8 @@ def draft_purchase_order(case: Case, llm: LLM, store: CaseStore) -> Case:
         f"Purchase order: PO-{case.case_id}\n"
         f"Items: {', '.join(item.description for item in case.current_rfq.items)}"
     )
-    cover = llm.extract(load_prompt("po_cover_message"), brief, PoCoverMessage)
+    with usage_scope(purpose="po_cover_message", case_id=case.case_id):
+        cover = llm.extract(load_prompt("po_cover_message"), brief, PoCoverMessage)
     po = build_purchase_order(case, cover.body.strip())
     case.po_versions = [po]
     case.state = CaseState.PO_PENDING_APPROVAL
