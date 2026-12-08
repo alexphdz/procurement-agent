@@ -276,7 +276,8 @@ def _process_buyer_message(
             )
         except ExtractionError as error:
             result.status = "unreadable_request"
-            result.detail = f"No purchase request could be read from it ({error.__cause__})"
+            reason = str(error.__cause__ or error).splitlines()[0]
+            result.detail = f"No purchase request could be read from it ({reason})"
         else:
             case = outcome.case
             result.status = "request"
