@@ -68,19 +68,23 @@ If Mailgun says the account can only send to authorized recipients:
 **Send** → **Sending** → **Domain settings** / **Overview** → **Authorized Recipients** → add your
 buyer email and every address that will play a supplier, and accept each confirmation email.
 
-## Step 5 — Inbound forwarding rule (done 2026-12-08)
+## Step 5 — Inbound forwarding rule (done 2026-12-08, action changed to Forward to)
 
 The free plan's single *route* is Quoly's, so we use a **forwarding rule** instead (it did not
 count against the route limit):
 
 1. Mailgun → **Receive** → **Receiving** → **Forwarding rules** → **Create forwarding rule**.
 2. **Recipient pattern**: `pa-*@quoly.app`
-3. **Action type**: **Store message**
-4. **Notification URL**: `https://<tunnel host>/webhooks/mailgun/inbound`
+3. **Action type**: **Forward to**
+4. **Destination**: `https://<tunnel host>/webhooks/mailgun/inbound`
 5. **Create**.
 
 Quoly's route (`rfq-qa-.*`) is untouched, so neither project receives the other's email.
-The tunnel URL changes when ngrok restarts: update the Notification URL then.
+
+Use **Forward to**, not *Store message*: on the free plan Mailgun does not keep stored messages,
+so the attachment URLs of a *Store message* notification return 404. *Forward to* posts the email
+with its attachments as files, which the webhook reads directly.
+The tunnel URL changes when ngrok restarts: update the rule's destination then.
 
 ## Purchase requests by email
 
@@ -115,5 +119,5 @@ mode; press 🔄 Refresh after replying).
 - [x] Step 2: `quoly.app` verified in Mailgun
 - [x] Step 3: four values in `.env`
 - [ ] Step 4: authorized recipients (only if required)
-- [x] Step 5: forwarding rule `pa-*@quoly.app` → Store message → webhook URL
+- [x] Step 5: forwarding rule `pa-*@quoly.app` → Forward to → webhook URL
 - [x] Step 6: info sent

@@ -27,10 +27,11 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
 - **Reject with feedback**: the buyer rejects with comments and the agent redrafts (today reject is terminal).
 - **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
+- **Email attachments ✅ 2026-12-08**: PDF/XLSX/text read for requests and quotes (OCR and DOCX later).
 - **Purchase requests by email ✅ 2026-12-08**: allowed requesters, replies recognized, `procure reprocess`.
 - **Real email (test phase) ✅ 2026-12-08**: Mailgun on `quoly.app` (shared with Quoly, addresses prefixed `pa-`), sending via API, a forwarding rule `pa-*@quoly.app` → signed webhook (FastAPI) through a tunnel, per-RFQ reply address with a random token, recipient allowlist, Message-Id dedup. Setup guide: `docs/email-setup.md`.
 - **Attach an RFQ document** (PDF) to RFQ emails; PO documents are already attached.
-- **Email in production**: hosted webhook server (no tunnel), receive-fast/process-in-queue, raw message storage + retention, bounce/complaint handling, per-client verified subdomains (`rfq.client.com`), paid Mailgun plan, secrets manager, per-tenant config in a database, SPF/DKIM/DMARC checks on inbound, prompt-injection hardening, quote attachments (PDF/XLSX).
+- **Email in production**: hosted webhook server (no tunnel), receive-fast/process-in-queue, raw message storage + retention, bounce/complaint handling, per-client verified subdomains (`rfq.client.com`), paid Mailgun plan, secrets manager, per-tenant config in a database, SPF/DKIM/DMARC checks on inbound, prompt-injection hardening, OCR for scanned PDFs/images, attachment virus scanning.
 - **Recommendation memo**: the LLM writes the buyer a short recommendation from the computed comparison; code checks every number it mentions exists in the table.
 - **Real notifications**: email/Slack to the buyer when the comparison is ready (today: entry on the case + audit).
 - **Model gateway (AI cost tracking)**: a single layer for every LLM call that records tokens,

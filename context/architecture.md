@@ -74,7 +74,8 @@ src/procurement_agent/
 │   └── xlsx.py · docx.py · pdf.py   one renderer per format
 ├── mail/                   Real email (Phase 6)
 │   ├── addresses.py        buyer/reply addresses (pa-alexis+<token>@quoly.app), test inboxes
-│   ├── senders.py          deliver(): outbox record + Mailgun (mailgun mode), recipient allowlist
+│   ├── senders.py          deliver(): outbox record + Mailgun (mailgun mode), allowlist, attachments
+│   ├── attachments.py      inbound attachments: multipart or Mailgun URLs → limits → saved → text
 │   └── inbound.py          signed webhook: signature, replay, not-ours, dedup, inbox;
 │                           token → quote · buyer address → request | ignored_sender | reply; reprocess
 ├── server.py               FastAPI: POST /webhooks/mailgun/inbound, GET /health (`procure serve`)
