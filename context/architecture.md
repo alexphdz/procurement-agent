@@ -65,7 +65,7 @@ src/procurement_agent/
 │   ├── purchase_order.py   draft_purchase_order (code + LLM cover text), HUMAN: edit/approve/reject PO
 │   ├── pipeline.py         run_pipeline (intake → agent → approval gate), approve_and_send
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
-├── cli.py                  `procure` CLI: serve, inbox, run, simulate-replies, quotes, compare, select, po, approve-po, reject-po, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
+├── cli.py                  `procure` CLI: serve, inbox, reprocess, run, simulate-replies, quotes, compare, select, po, approve-po, reject-po, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
 ├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
 ├── reports/                Same tables rendered in every configured format
 │   ├── common.py           Table, ReportTables, format_cell, write_report (renderer registry)
@@ -75,7 +75,8 @@ src/procurement_agent/
 ├── mail/                   Real email (Phase 6)
 │   ├── addresses.py        buyer/reply addresses (pa-alexis+<token>@quoly.app), test inboxes
 │   ├── senders.py          deliver(): outbox record + Mailgun (mailgun mode), recipient allowlist
-│   └── inbound.py          signed webhook handling: signature, replay, not-ours, dedup, inbox, quotes
+│   └── inbound.py          signed webhook: signature, replay, not-ours, dedup, inbox;
+│                           token → quote · buyer address → request | ignored_sender | reply; reprocess
 ├── server.py               FastAPI: POST /webhooks/mailgun/inbound, GET /health (`procure serve`)
 ├── simulation/             THE OUTSIDE WORLD, not the agent (sandbox, CLI, evals)
 │   └── suppliers.py        choose_facts (code, seeded, quirks) → write_reply (LLM text) → simulate_replies
@@ -150,3 +151,11 @@ send_rfq → deliver(): From pa-alexis@quoly.app, Reply-To pa-alexis+<token>@quo
    → signature ✓, ours ✓, new Message-Id ✓ → inbox → token → case + supplier → quote workflow
 ```
 `email.mode` (config, overridden by PROCURE_EMAIL_MODE): simulated (default, offline) | mailgun.
+
+## Phase 7 flow: purchase requests by email
+```
+email to pa-alexis@quoly.app (no token) → webhook → inbox
+  reply to one of our emails (In-Reply-To ∈ sent Message-Ids) → "reply"
+  sender not in email.allowed_requesters → "ignored_sender" (no LLM; `procure reprocess` after allowing)
+  otherwise → document_from_payload → run_document_pipeline (intake → agent) → "request"
+```

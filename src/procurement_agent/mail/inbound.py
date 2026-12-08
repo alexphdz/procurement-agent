@@ -244,3 +244,29 @@ def _process_buyer_message(
             if outcome.error:
                 result.detail += f" (agent: {outcome.error})"
     _update_status(result)
+
+
+REPROCESSABLE = {"ignored_sender", "rejected"}
+
+
+def reprocess_message(
+    message_id: str, store: CaseStore, config: BuyerConfig, llm: LLM, mailbox: str | None = None
+) -> InboundResult:
+    """Run a stored message through processing again (e.g. after allowing its sender)."""
+    for path in sorted((store.root / "inbox").glob(f"{mailbox or '*'}/*.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        payload = WebhookPayload.model_validate(record["payload"])
+        if message_id not in (payload.message_id or ""):
+            continue
+        if record.get("status") not in REPROCESSABLE:
+            raise ValueError(
+                f"Message is {record.get('status')}: only {sorted(REPROCESSABLE)} "
+                "can be reprocessed"
+            )
+        parsed = parse_recipient(payload.recipient or "", config.email)
+        if parsed is None:
+            raise ValueError("Recipient is not one of our addresses")
+        result = InboundResult("stored", "", payload, parsed[0], parsed[1], path)
+        process_inbound(result, store, config, llm)
+        return result
+    raise ValueError(f"No stored message matches {message_id!r}")

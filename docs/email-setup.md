@@ -82,6 +82,12 @@ count against the route limit):
 Quoly's route (`rfq-qa-.*`) is untouched, so neither project receives the other's email.
 The tunnel URL changes when ngrok restarts: update the Notification URL then.
 
+## Purchase requests by email
+
+Who may start a request by emailing `pa-alexis@quoly.app` is set in `config/buyer.json` →
+`email.allowed_requesters` (exact addresses or `@domain`). Others are stored but not processed;
+after allowing a sender, run `uv run procure reprocess "<Message-Id>"` (see `procure inbox`).
+
 ## Running the real test
 
 ```bash

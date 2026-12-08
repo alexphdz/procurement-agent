@@ -154,3 +154,16 @@ def test_supplier_replies_with_token_still_go_to_quotes(store):
     )
     assert result.status == "rejected"  # unknown token → quote path, not intake
     assert store.list_cases() == []
+
+
+def test_a_message_can_be_reprocessed_after_allowing_its_sender(store):
+    from procurement_agent.mail.inbound import reprocess_message
+
+    form = _form(sender="new.requester@gmail.com")
+    assert handle_inbound(form, store, _config(), FakeLLM(), NOW).status == "ignored_sender"
+    allowed = _config(allowed_requesters=["new.requester@gmail.com"])
+    result = reprocess_message(form["Message-Id"], store, allowed, FakeLLM())
+    assert result.status == "request"
+    assert store.load("PR-26-9101").state == CaseState.RFQ_PENDING_APPROVAL
+    with pytest.raises(ValueError, match="only"):
+        reprocess_message(form["Message-Id"], store, allowed, FakeLLM())  # already a request

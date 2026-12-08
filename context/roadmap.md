@@ -27,6 +27,7 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
 - **Reject with feedback**: the buyer rejects with comments and the agent redrafts (today reject is terminal).
 - **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
+- **Purchase requests by email ✅ 2026-12-08**: allowed requesters, replies recognized, `procure reprocess`.
 - **Real email (test phase) ✅ 2026-12-08**: Mailgun on `quoly.app` (shared with Quoly, addresses prefixed `pa-`), sending via API, a forwarding rule `pa-*@quoly.app` → signed webhook (FastAPI) through a tunnel, per-RFQ reply address with a random token, recipient allowlist, Message-Id dedup. Setup guide: `docs/email-setup.md`.
 - **Attach an RFQ document** (PDF) to RFQ emails; PO documents are already attached.
 - **Email in production**: hosted webhook server (no tunnel), receive-fast/process-in-queue, raw message storage + retention, bounce/complaint handling, per-client verified subdomains (`rfq.client.com`), paid Mailgun plan, secrets manager, per-tenant config in a database, SPF/DKIM/DMARC checks on inbound, prompt-injection hardening, quote attachments (PDF/XLSX).

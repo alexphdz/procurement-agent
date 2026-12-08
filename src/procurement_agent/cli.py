@@ -342,6 +342,15 @@ def cmd_reject_po(args: argparse.Namespace) -> None:
     print(f"State: {case.state}")
 
 
+def cmd_reprocess(args: argparse.Namespace) -> None:
+    from procurement_agent.config import load_buyer_config
+    from procurement_agent.llm.client import ClaudeLLM
+    from procurement_agent.mail.inbound import reprocess_message
+
+    result = reprocess_message(args.message_id, _store(), load_buyer_config(), ClaudeLLM())
+    print(f"{result.status}: {result.detail}")
+
+
 def cmd_edit(args: argparse.Namespace) -> None:
     from procurement_agent.workflow.approvals import edit_rfq
 
@@ -511,6 +520,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--by", required=True)
     p.add_argument("--comment")
     p.set_defaults(func=cmd_reject_po)
+
+    p = sub.add_parser("reprocess", help="Process a stored inbound email again (by Message-Id)")
+    p.add_argument("message_id", help="Message-Id or a unique part of it")
+    p.set_defaults(func=cmd_reprocess)
 
     p = sub.add_parser("outbox", help="Show the messages sent for a case")
     p.add_argument("case_id")
