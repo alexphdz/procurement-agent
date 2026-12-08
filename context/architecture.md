@@ -55,6 +55,7 @@ src/procurement_agent/
 │   ├── comparison.py       compare_quotes: comparable, totals, on time, 70/30 score, ranking, summary
 │   ├── quote_flags.py      flag_quote: incomplete, currency/incoterm/unit mismatch, expired, late
 │   ├── reception.py        quote_status: open / closed / insufficient (min quotes, deadline)
+│   ├── guards.py           injection markers, number grounding, RFQ message guard, clean_for_prompt
 │   ├── parsing.py          parse_number, parse_int, parse_date, blank_to_none (LLM text → values)
 │   └── units.py            normalize_unit: written aliases (pcs, kg, m³...) → Unit
 ├── workflow/               Orchestration steps called by the CLI (code decides the order)
@@ -90,6 +91,7 @@ src/procurement_agent/
 - `sandbox/` — local Streamlit UI to WATCH the agent (observation only, `SPEC.md`, `app.py`); no business logic
 - `demo/requests/` + `demo/README.md` — fictitious requests (one per intake action) and the step-by-step walkthrough
 - `scripts/try_intake.py` — one-shot intake on any file (no case created)
+- `scripts/run_injection_eval.py` — adversarial prompt-injection eval (resisted / detected / breached)
 - `scripts/run_quote_eval.py` — quote reading eval on simulated replies (ground truth = simulator facts)
 - `scripts/run_rfq_eval.py` — RFQ agent eval on the benchmark's RFQ cases (real LLM; `output/`)
 - `scripts/run_intake_eval.py` — intake eval against `resources/examples/` (calls the real LLM; results in `output/`)
@@ -160,3 +162,10 @@ email to pa-alexis@quoly.app (no token) → webhook → inbox
   sender not in email.allowed_requesters → "ignored_sender" (no LLM; `procure reprocess` after allowing)
   otherwise → document_from_payload → run_document_pipeline (intake → agent) → "request"
 ```
+
+## Phase 9: prompt-injection defenses
+- Untrusted text (emails, attachments, requester text in the agent brief) is wrapped in
+  `<untrusted_document>` tags, cleaned (no control chars or role tags) and bounded.
+- Code checks hold even if the model is fooled: quote prices/costs and request quantities must be
+  written in the source text (UNGROUNDED_VALUE / missing); the RFQ message cannot contain links,
+  emails or phones; text addressed to the AI is flagged SUSPICIOUS_CONTENT / security_flags.

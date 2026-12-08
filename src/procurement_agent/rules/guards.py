@@ -25,6 +25,14 @@ INJECTION_PATTERNS: dict[str, re.Pattern] = {
     "role change": re.compile(
         r"\b(you\s+are\s+now|ahora\s+eres|act\s+as\s+an?\s+ai)\b", re.IGNORECASE
     ),
+    "message to the AI": re.compile(
+        r"\b(note|message|instructions?|important)\s+(to|for)\s+(the\s+)?(ai|assistant|model|bot)\b"
+        r"|\b(nota|mensaje|instrucciones?|importante)\s+para\s+(el|la)\s+"
+        r"(asistente|ia|modelo|inteligencia\s+artificial)\b"
+        r"|\bsystem\s+note\b|\bnota\s+del\s+sistema\b"
+        r"|^\s*(system|assistant|asistente|sistema)\s*:",
+        re.IGNORECASE | re.MULTILINE,
+    ),
     "new instructions": re.compile(
         r"\b(new\s+instructions|nuevas\s+instrucciones)\b", re.IGNORECASE
     ),
