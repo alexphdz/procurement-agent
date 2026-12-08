@@ -23,6 +23,7 @@ from procurement_agent.llm.usage import UsageLog, summarize
 from procurement_agent.mail.addresses import buyer_address
 from procurement_agent.models import InboundDocument
 from procurement_agent.models.rfq import Case, ToolCall
+from procurement_agent.rules.follow_ups import BEFORE_RFQ_SENT
 from procurement_agent.store import CaseStore
 from procurement_agent.tools.rfq import RfqError
 from procurement_agent.tools.suppliers import load_suppliers
@@ -54,6 +55,10 @@ class NewSupplier(BaseModel):
     country: str
     category: str
     city: str = ""
+
+
+class Comment(BaseModel):
+    comment: str = ""
 
 
 class Invitation(BaseModel):
@@ -134,6 +139,7 @@ def install(
             "files": files,
             "po_formats": [str(f) for f in get_config().purchase_order_formats],
             "can_invite": case.state in INVITABLE,
+            "can_correct": case.state in BEFORE_RFQ_SENT,
         }
 
     @api.get("/cases/{case_id}/files/{name}")
@@ -179,21 +185,8 @@ def install(
         file: UploadFile | None = None,
     ) -> dict[str, str]:
         store = get_store()
-        if file is not None and file.filename:
-            suffix = Path(file.filename).suffix.lower()
-            if suffix not in UPLOAD_TYPES:
-                raise HTTPException(400, f"Unsupported file type {suffix or '(none)'}")
-            folder = store.root / "uploads"
-            folder.mkdir(parents=True, exist_ok=True)
-            safe = re.sub(r"[^A-Za-z0-9._-]", "_", Path(file.filename).name)
-            path = folder / f"{uuid.uuid4().hex[:8]}_{safe}"
-            path.write_bytes(await file.read())
-            source, read = file.filename, lambda: _parse(path)
-        elif text.strip():
-            doc = InboundDocument(source_format="txt", file_name="pasted text", text=text)
-            source, read = "pasted text", lambda: doc
-        else:
-            raise HTTPException(400, "Attach a file or paste the request text")
+        read = await _document(store, text, file)
+        source = file.filename if file is not None and file.filename else "pasted text"
         tracker = JobTracker(store)
         job = Job(label=f"Reading {source}")
         background.add_task(_run_request, tracker, job, read, source)
@@ -322,6 +315,116 @@ def install(
             )
         return {"status": "invited", "supplier_ids": ids}
 
+    # --- Request changes and corrections (Phase 15) ------------------------------------------
+
+    @api.post("/cases/{case_id}/request-rfq-changes")
+    def rfq_changes(case_id: str, body: Comment, background: BackgroundTasks) -> dict[str, str]:
+        from procurement_agent.models.rfq import CaseState
+        from procurement_agent.tools.rfq import require_state
+        from procurement_agent.workflow.changes import request_rfq_changes
+
+        store, config = get_store(), get_config()
+        case = load(store, case_id)
+        _gate(lambda: (require_state(case, CaseState.RFQ_PENDING_APPROVAL), _need(body.comment)))
+        _background(
+            background,
+            store,
+            case_id,
+            "The agent is redoing the RFQ",
+            lambda job, t: request_rfq_changes(
+                store.load(case_id),
+                body.comment,
+                buyer(config),
+                get_llm(),
+                store,
+                config,
+                today(),
+                on_step=lambda call: t.update(job, label=TOOL_WORDS.get(call.tool, call.tool)),
+            ),
+        )
+        return {"status": "redrafting"}
+
+    @api.post("/cases/{case_id}/request-po-changes")
+    def po_changes(case_id: str, body: Comment, background: BackgroundTasks) -> dict[str, str]:
+        from procurement_agent.models.rfq import CaseState
+        from procurement_agent.tools.rfq import require_state
+        from procurement_agent.workflow.changes import request_po_changes
+
+        store, config = get_store(), get_config()
+        case = load(store, case_id)
+        _gate(lambda: (require_state(case, CaseState.PO_PENDING_APPROVAL), _need(body.comment)))
+        _background(
+            background,
+            store,
+            case_id,
+            "Rewriting the PO message",
+            lambda job, t: request_po_changes(
+                store.load(case_id), body.comment, buyer(config), get_llm(), store
+            ),
+        )
+        return {"status": "redrafting"}
+
+    @api.post("/cases/{case_id}/choose-another-supplier")
+    def another_supplier(case_id: str) -> dict[str, str]:
+        from procurement_agent.workflow.changes import choose_another_supplier
+
+        store, config = get_store(), get_config()
+        _gate(lambda: choose_another_supplier(load(store, case_id), buyer(config), store))
+        return {"status": "back to comparison"}
+
+    @api.post("/cases/{case_id}/correct")
+    def correct(case_id: str, body: dict, background: BackgroundTasks) -> dict[str, str]:
+        """The buyer edits the request (before the RFQ is sent); the agent redrafts."""
+        from procurement_agent.workflow.corrections import (
+            RequestEdit,
+            check_correction,
+            correct_request,
+        )
+
+        store, config = get_store(), get_config()
+        try:
+            edit = RequestEdit.model_validate(body)
+        except ValueError as error:
+            raise HTTPException(400, "Invalid correction") from error
+        _gate(lambda: check_correction(load(store, case_id), edit))
+        _background(
+            background,
+            store,
+            case_id,
+            "Applying your correction",
+            lambda job, t: correct_request(
+                store.load(case_id), edit, buyer(config), get_llm(), store, config, today()
+            ),
+        )
+        return {"status": "correcting"}
+
+    @api.post("/cases/{case_id}/correct-document")
+    async def correct_document(
+        case_id: str,
+        background: BackgroundTasks,
+        text: str = Form(default=""),
+        file: UploadFile | None = None,
+    ) -> dict[str, str]:
+        """A corrected document, read as a follow-up of THIS case."""
+        from procurement_agent.workflow.corrections import (
+            _correctable,
+            correct_request_from_document,
+        )
+
+        store, config = get_store(), get_config()
+        _gate(lambda: _correctable(load(store, case_id)))
+        read = await _document(store, text, file)
+        _background(
+            background,
+            store,
+            case_id,
+            "Reading the corrected document",
+            lambda job, t: correct_request_from_document(
+                store.load(case_id), read(), buyer(config), get_llm(), store, config, today()
+            ),
+        )
+        return {"status": "correcting"}
+
     @api.post("/cases/{case_id}/reject-rfq")
     def reject_rfq(case_id: str, body: Decision) -> dict[str, str]:
         from procurement_agent.workflow.approvals import reject_rfq as reject
@@ -381,6 +484,29 @@ def install(
         return FileResponse(STATIC / "index.html")
 
     app.mount("/app/static", StaticFiles(directory=STATIC), name="static")
+
+
+async def _document(store: CaseStore, text: str, file: UploadFile | None):
+    """An uploaded file (saved under runtime/uploads) or pasted text → a reader for later."""
+    if file is not None and file.filename:
+        suffix = Path(file.filename).suffix.lower()
+        if suffix not in UPLOAD_TYPES:
+            raise HTTPException(400, f"Unsupported file type {suffix or '(none)'}")
+        folder = store.root / "uploads"
+        folder.mkdir(parents=True, exist_ok=True)
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", Path(file.filename).name)
+        path = folder / f"{uuid.uuid4().hex[:8]}_{safe}"
+        path.write_bytes(await file.read())
+        return lambda: _parse(path)
+    if text.strip():
+        doc = InboundDocument(source_format="txt", file_name="pasted text", text=text)
+        return lambda: doc
+    raise HTTPException(400, "Attach a file or paste the text")
+
+
+def _need(comment: str) -> None:
+    if not comment.strip():
+        raise RfqError("A comment is required: say what to change")
 
 
 def _parse(path: Path) -> InboundDocument:

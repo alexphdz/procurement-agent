@@ -214,3 +214,12 @@ deadline) approved on its hash, sends only to the new suppliers (`send_rfq(only=
 quotes and reopens reception (comparison back to DRAFT). Rolls back if nothing could be sent.
 Candidates: the RFQ's searched category. Suppliers typed by hand: `tools/suppliers.add_supplier`
 → `runtime/suppliers_added.json` (IDs SUP-A###), merged by `load_suppliers`. CLI `procure invite`.
+
+## Phase 15: request changes and correct the request
+`workflow/changes.py`: `request_rfq_changes` (RFQ_PENDING_APPROVAL → agent reruns with the previous
+draft + the buyer's comment as `revision` brief → new draft), `request_po_changes` (only the cover
+message, `prompts/po_cover_revision.md`), `choose_another_supplier` (back to COMPARISON_READY).
+Records: `Case.change_requests`. `workflow/corrections.py`: the buyer corrects the request until
+the RFQ is sent — typed edits validated by code (`check_correction`) or a corrected document read as
+a follow-up of the case; answered spec gaps are removed (`resolve_gaps`); marking the requisition
+APPROVED needs an evidence note. Both reuse `apply_request_update` (back to the analysis, redraft).

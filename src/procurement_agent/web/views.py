@@ -227,6 +227,12 @@ _EVENTS = {
     "email_blocked": "Email blocked",
     "email_failed": "Email failed",
     "job_failed": "Background work failed",
+    "rfq_changes_requested": "You asked for changes to the RFQ",
+    "po_changes_requested": "You asked for changes to the PO",
+    "supplier_choice_reopened": "Back to the comparison",
+    "request_corrected": "Request corrected",
+    "suppliers_invited": "More suppliers invited",
+    "reception_reopened": "Quote reception reopened",
 }
 
 
@@ -240,6 +246,10 @@ def describe(event: AuditEvent) -> dict[str, Any]:
         detail = details.get("supplier_id", "")
     elif event.event.startswith("follow_up"):
         detail = details.get("summary", "")
+    elif event.event in ("rfq_changes_requested", "po_changes_requested"):
+        detail = f"“{details.get('comment', '')}”"
+    elif event.event == "suppliers_invited":
+        detail = ", ".join(details.get("suppliers", []))
     elif event.event in ("job_failed", "agent_failed", "email_failed", "email_blocked"):
         detail = details.get("error") or details.get("reason") or ""
     elif event.event == "po_drafted" and "total" in details:

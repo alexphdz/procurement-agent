@@ -196,3 +196,9 @@ dialog h2 { margin-bottom: 4px; }
 .grid-form { display: grid; grid-template-columns: 2fr 2fr 1.2fr 1fr 1.5fr; gap: 8px; }
 .grid-form select { font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 @media (max-width: 800px) { .grid-form { grid-template-columns: 1fr; } }
+
+.grid-form.three { grid-template-columns: 1fr 1fr 2fr; }
+.item-edit { margin-top: 8px; }
+.change-note { background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; margin: 6px 0 10px; font-size: 13px; }
+.comment-box { margin-top: 8px; }
+.reasons { margin: 6px 0 0; padding-left: 18px; color: var(--text); font-size: 13px; }

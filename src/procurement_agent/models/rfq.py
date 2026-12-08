@@ -9,7 +9,7 @@ from pydantic import Field
 from procurement_agent.models.comparison import Comparison, Notification
 from procurement_agent.models.decision import ActionDecision
 from procurement_agent.models.enums import Currency
-from procurement_agent.models.follow_up import FollowUpRecord
+from procurement_agent.models.follow_up import ChangeRequest, FollowUpRecord
 from procurement_agent.models.inbound import InboundDocument
 from procurement_agent.models.purchase_order import PurchaseOrder, SupplierSelection, content_hash
 from procurement_agent.models.quote import Quote
@@ -121,6 +121,8 @@ class Case(StrictModel):
     # Phase 11: corrections/duplicates/cancellations received, and previous request versions.
     follow_ups: list[FollowUpRecord] = Field(default_factory=list)
     request_history: list[PurchaseRequest] = Field(default_factory=list)
+    # Phase 15: the buyer's requests for changes on RFQ/PO drafts.
+    change_requests: list[ChangeRequest] = Field(default_factory=list)
 
     @property
     def current_rfq(self) -> Rfq | None:

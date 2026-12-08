@@ -10,6 +10,9 @@ let previousCards = {};       // case_id → status signature, to flash cards th
 let seenEvents = null;        // activity events already shown, to animate new ones
 const openSections = {};      // case_id → set of open section keys (kept across refreshes)
 const invites = {};           // case_id → { open, data } of the "invite more suppliers" panel
+const shown = {};             // case_id → the comment box the buyer opened (kept across refreshes)
+let currentCase = "";
+const corrections = {};       // case_id → true while the "correct the request" form is open
 
 // --- Helpers --------------------------------------------------------------------------------
 
@@ -182,6 +185,7 @@ function renderCase(detail) {
   const key = JSON.stringify(detail);
   if (key === lastRender && view.querySelector(".case-page")) return;
   const id = detail.card.case_id;
+  currentCase = id;
 
   // Keep what the buyer is doing across refreshes: open sections, typed text, chosen supplier.
   const open = openSections[id] || (openSections[id] = new Set());
@@ -212,6 +216,7 @@ function renderCase(detail) {
     <div class="panel"><div class="steps">${detail.steps.map(stepHtml).join("")}</div></div>
     ${nowPanel(detail)}
     ${invitePanel(detail)}
+    ${correctPanel(detail)}
     ${sections(detail).map(([k, title, body]) => `<details class="section" data-key="${k}" ${open.has(k) ? "open" : ""}><summary>${title}</summary><div class="body">${body}</div></details>`).join("")}
   </div>`;
   view.dataset.action = `${id}|${card.action}`;
@@ -267,6 +272,41 @@ function invitePanel(detail) {
       <button class="btn primary" data-do="invite-send">Approve and send</button></div></div>`;
 }
 
+// "Correct the request" (Phase 15): only until the RFQ is sent; the case goes back to the analysis.
+function correctPanel(detail) {
+  if (!detail.can_correct || detail.card.busy) return "";
+  const r = detail.case.purchase_request;
+  if (!corrections[detail.card.case_id]) {
+    return `<div class="panel row"><span class="muted">Something wrong or missing in the request? Correct it before the RFQ goes out.</span>
+      <span class="spacer"></span><button class="btn" data-do="correct-open">✎ Correct the request</button></div>`;
+  }
+  const items = r.items.map((it, i) => `<div class="item-edit"><div class="small"><b>${i + 1}. ${esc(it.description)}</b></div>
+      <div class="grid-form three">
+        <input type="text" data-keep="c-qty-${i + 1}" placeholder="Quantity (now ${esc(it.quantity ?? "missing")})">
+        <input type="text" data-keep="c-unit-${i + 1}" placeholder="Unit (now ${esc(it.unit ?? "missing")})">
+        <input type="text" data-keep="c-spec-${i + 1}" placeholder="Specifications${it.specifications ? "" : " (none)"}">
+      </div></div>`).join("");
+  return `<div class="panel action-panel"><h2>Correct the request</h2>
+    <p class="muted small">Only fill what changes. The previous version is kept; the case goes back to the analysis and the agent redrafts the RFQ, which you approve again.</p>
+    ${items}
+    <div class="grid-form three" style="margin-top:8px">
+      <input type="text" data-keep="c-date" placeholder="Required by YYYY-MM-DD (now ${esc(r.required_by || "missing")})">
+      <input type="text" data-keep="c-site" placeholder="Delivery site (now ${esc(r.delivery_site || "missing")})">
+      <select data-keep="c-approval"><option value="">Requisition: unchanged (${esc(r.requisition_approval)})</option>
+        <option value="APPROVED">Mark as APPROVED</option><option value="PENDING">Mark as PENDING</option><option value="CANCELLED">Mark as CANCELLED</option></select>
+    </div>
+    <input type="text" data-keep="c-note" style="margin-top:8px" placeholder="Approval evidence (required to mark APPROVED): who approved it and how">
+    ${r.spec_gaps.length ? `<div style="margin-top:10px"><div class="small"><b>Open specification gaps</b> — write the answer in the item specifications above, then tick it:</div>
+      ${r.spec_gaps.map((g, i) => `<label class="pickline"><input type="checkbox" data-keep="c-gap-${i}" value="${esc(g)}"> ${esc(g)}</label>`).join("")}</div>` : ""}
+    <p class="error" id="correct-error" hidden></p>
+    <div class="row end" style="margin-top:8px"><button class="btn" data-do="correct-cancel">Cancel</button>
+      <button class="btn primary" data-do="correct-send">Apply correction</button></div>
+    <h3 style="font-size:13px;margin:14px 0 6px">Or use the corrected document <span class="muted small">(read for this case, even without its number)</span></h3>
+    <textarea data-keep="c-doc" rows="3" placeholder="Paste the corrected request or the requester's answer…"></textarea>
+    <div class="row" style="margin-top:6px"><input type="file" id="c-file" accept=".txt,.eml,.pdf,.xlsx,.json">
+      <span class="spacer"></span><button class="btn" data-do="correct-doc">Read the document</button></div></div>`;
+}
+
 // What is happening now: the buyer's decision, the agent working, or a problem.
 function nowPanel(detail) {
   const card = detail.card;
@@ -276,7 +316,12 @@ function nowPanel(detail) {
   if (card.action === "approve_rfq") return approveRfqPanel(detail);
   if (card.action === "choose_supplier") return choosePanel(detail);
   if (card.action === "approve_po") return approvePoPanel(detail);
-  if (card.attention) return `<div class="panel attention-panel"><b>${esc(card.status)}</b></div>`;
+  if (card.attention) {
+    const reasons = detail.case.decision.reasons || [];
+    const hint = detail.can_correct ? '<div class="small" style="margin-top:6px;color:var(--text)">When you have the answer, use <b>Correct the request</b> below (edit the data or paste the requester\'s reply).</div>' : "";
+    return `<div class="panel attention-panel"><b>${esc(card.status)}</b>
+      ${reasons.length ? `<ul class="reasons">${reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}${hint}</div>`;
+  }
   return "";
 }
 
@@ -284,20 +329,35 @@ const rfqOf = (c) => c.rfq_versions[c.rfq_versions.length - 1];
 const poOf = (c) => c.po_versions[c.po_versions.length - 1];
 const supplierName = (detail, sid) => detail.suppliers[sid] || sid;
 
-function rejectBlock(kind) {
-  return `<div class="reject-box" hidden><textarea data-keep="${kind}-reason" rows="2" placeholder="Why? (sent to the audit)"></textarea>
-    <div class="row end" style="margin-top:6px"><button class="btn danger" data-do="${kind}-reject-confirm">Confirm rejection</button></div></div>`;
+// A comment box under the action buttons (reject / request changes), opened by its button.
+function box(name, placeholder, button, cls = "") {
+  return `<div class="comment-box" data-box="${name}" ${shown[currentCase] === name ? "" : "hidden"}>
+    <textarea data-keep="${name}-text" rows="2" placeholder="${esc(placeholder)}"></textarea>
+    <div class="row end" style="margin-top:6px"><button class="btn ${cls}" data-do="${name}-confirm">${esc(button)}</button></div></div>`;
+}
+
+// The buyer's last comment on this draft and what the agent answered.
+function lastChange(detail, target) {
+  const changes = detail.case.change_requests.filter((c) => c.target === target);
+  const last = changes[changes.length - 1];
+  if (!last) return "";
+  return `<div class="change-note"><div><b>Your comment:</b> ${esc(last.comment)}</div>
+    ${last.note ? `<div><b>Agent:</b> ${esc(last.note)}</div>` : ""}</div>`;
 }
 
 function approveRfqPanel(detail) {
   const rfq = rfqOf(detail.case);
   return `<div class="panel action-panel"><h2>Approve the RFQ</h2>
     <p class="muted small">Nothing is sent until you approve. This exact content is what the suppliers receive.</p>
+    ${lastChange(detail, "RFQ")}
     ${rfqFacts(detail, rfq)}
     <p class="error" id="action-error" hidden></p>
-    <div class="row end"><button class="btn danger" data-do="rfq-reject">Reject…</button>
+    <div class="row end"><button class="btn danger" data-open="rfq-reject">Reject…</button>
+      <span class="spacer"></span>
+      <button class="btn" data-open="rfq-changes">Request changes…</button>
       <button class="btn primary" data-do="rfq-approve">Approve and send to ${rfq.supplier_ids.length} suppliers</button></div>
-    ${rejectBlock("rfq")}</div>`;
+    ${box("rfq-changes", "What should the agent change? e.g. remove a supplier, ask for a certificate", "Send to the agent")}
+    ${box("rfq-reject", "Why? This closes the case (sent to the audit)", "Reject and close the case", "danger")}</div>`;
 }
 
 function rfqFacts(detail, rfq) {
@@ -354,12 +414,17 @@ function poFacts(po) {
 function approvePoPanel(detail) {
   return `<div class="panel action-panel"><h2>Approve the purchase order</h2>
     <p class="muted small">Nothing is sent until you approve. The PO documents are attached to the email.</p>
+    ${lastChange(detail, "PO")}
     ${poFacts(poOf(detail.case))}
     <p class="error" id="action-error" hidden></p>
-    <div class="row end">${detail.po_formats.map((f) => `<a class="btn" href="/api/cases/${encodeURIComponent(detail.card.case_id)}/po-draft?format=${f}">⬇ Draft PO (${f})</a>`).join(" ")}
-      <span class="spacer"></span><button class="btn danger" data-do="po-reject">Reject…</button>
+    <div class="row">${detail.po_formats.map((f) => `<a class="btn" href="/api/cases/${encodeURIComponent(detail.card.case_id)}/po-draft?format=${f}">⬇ Draft PO (${f})</a>`).join(" ")}</div>
+    <div class="row end" style="margin-top:8px"><button class="btn danger" data-open="po-reject">Reject…</button>
+      <span class="spacer"></span>
+      <button class="btn" data-do="po-another">Choose another supplier</button>
+      <button class="btn" data-open="po-changes">Request changes…</button>
       <button class="btn primary" data-do="po-approve">Approve and send the PO</button></div>
-    ${rejectBlock("po")}</div>`;
+    ${box("po-changes", "What should change in the message? Prices and terms come from the chosen quote.", "Rewrite the message")}
+    ${box("po-reject", "Why? This closes the case (sent to the audit)", "Reject and close the case", "danger")}</div>`;
 }
 
 function filesHtml(detail, which) {
@@ -461,8 +526,14 @@ function bindActions(detail) {
     }
   };
   const on = (name, handler) => view.querySelectorAll(`[data-do="${name}"]`).forEach((b) => b.addEventListener("click", () => handler(b)));
-  const reveal = (kind) => () => { const box = view.querySelector(".reject-box"); box.hidden = false; box.querySelector("textarea").focus(); };
-  const reason = (kind) => view.querySelector(`[data-keep="${kind}-reason"]`)?.value.trim() || null;
+  const text = (name) => view.querySelector(`[data-keep="${name}-text"]`)?.value.trim() || "";
+  view.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
+    const name = b.dataset.open;
+    shown[detail.card.case_id] = shown[detail.card.case_id] === name ? null : name;
+    view.querySelectorAll("[data-box]").forEach((el) => { el.hidden = el.dataset.box !== shown[detail.card.case_id]; });
+    view.querySelector(`[data-box="${name}"] textarea`)?.focus();
+  }));
+  const closeBox = () => { delete shown[detail.card.case_id]; };
 
   on("rfq-approve", (b) => run(b, "approve-rfq", {}, "RFQ approved: sending it to the suppliers"));
 
@@ -472,6 +543,31 @@ function bindActions(detail) {
     lastRender = ""; renderCase(detail);
     try { invites[caseId].data = await api(`/api/cases/${id}/candidates`); } catch (e) { toast(e.message, true); }
     lastRender = ""; renderCase(detail);
+  });
+  on("correct-open", () => { corrections[caseId] = true; lastRender = ""; renderCase(detail); });
+  on("correct-cancel", () => { delete corrections[caseId]; lastRender = ""; renderCase(detail); });
+  const correctError = (message) => { const el = document.getElementById("correct-error"); el.textContent = message; el.hidden = false; };
+  const done = async (message) => { delete corrections[caseId]; toast(message); lastRender = ""; await refresh(); };
+  on("correct-send", async (button) => {
+    const value = (k) => view.querySelector(`[data-keep="${k}"]`)?.value.trim() || "";
+    const items = detail.case.purchase_request.items.map((_, i) => ({
+      item: i + 1, quantity: value(`c-qty-${i + 1}`) || null, unit: value(`c-unit-${i + 1}`) || null,
+      specifications: value(`c-spec-${i + 1}`) || null,
+    })).filter((it) => it.quantity || it.unit || it.specifications);
+    const body = { items, required_by: value("c-date") || null, delivery_site: value("c-site") || null,
+      requisition_approval: value("c-approval") || null, approval_note: value("c-note") || null,
+      resolved_gaps: [...view.querySelectorAll('input[data-keep^="c-gap-"]:checked')].map((c) => c.value) };
+    button.disabled = true;
+    try { await post(`/api/cases/${id}/correct`, body); await done("Correction applied: the agent is redoing the RFQ"); }
+    catch (e) { correctError(e.message); button.disabled = false; }
+  });
+  on("correct-doc", async (button) => {
+    const data = new FormData();
+    const file = document.getElementById("c-file").files[0];
+    if (file) data.append("file", file); else data.append("text", view.querySelector('[data-keep="c-doc"]').value);
+    button.disabled = true;
+    try { await api(`/api/cases/${id}/correct-document`, { method: "POST", body: data }); await done("Reading the corrected document"); }
+    catch (e) { correctError(e.message); button.disabled = false; }
   });
   on("invite-cancel", () => { delete invites[caseId]; lastRender = ""; renderCase(detail); });
   on("invite-send", async (button) => {
@@ -490,11 +586,18 @@ function bindActions(detail) {
       lastRender = ""; await refresh();
     } catch (e) { errorEl.textContent = e.message; errorEl.hidden = false; button.disabled = false; }
   });
-  on("rfq-reject", reveal("rfq"));
-  on("rfq-reject-confirm", (b) => run(b, "reject-rfq", { reason: reason("rfq") }, "RFQ rejected"));
+  on("rfq-reject-confirm", (b) => { closeBox(); run(b, "reject-rfq", { reason: text("rfq-reject") || null }, "RFQ rejected: case closed"); });
+  on("rfq-changes-confirm", (b) => {
+    if (!text("rfq-changes")) return error("Write what the agent should change");
+    closeBox(); run(b, "request-rfq-changes", { comment: text("rfq-changes") }, "Sent to the agent: it is redoing the RFQ");
+  });
   on("po-approve", (b) => run(b, "approve-po", {}, "PO approved: sending it"));
-  on("po-reject", reveal("po"));
-  on("po-reject-confirm", (b) => run(b, "reject-po", { reason: reason("po") }, "PO rejected"));
+  on("po-reject-confirm", (b) => { closeBox(); run(b, "reject-po", { reason: text("po-reject") || null }, "PO rejected: case closed"); });
+  on("po-changes-confirm", (b) => {
+    if (!text("po-changes")) return error("Write what should change");
+    closeBox(); run(b, "request-po-changes", { comment: text("po-changes") }, "Rewriting the PO message");
+  });
+  on("po-another", (b) => run(b, "choose-another-supplier", {}, "Back to the comparison: choose another supplier"));
 
   const radios = view.querySelectorAll('input[name="supplier"]');
   const syncReason = () => {
@@ -511,7 +614,8 @@ function bindActions(detail) {
   on("choose", (b) => {
     const chosen = view.querySelector('input[name="supplier"]:checked');
     if (!chosen) return error("Choose a supplier first");
-    run(b, "choose", { supplier_id: chosen.value, reason: reason("choose") }, "Supplier chosen: drafting the PO");
+    const why = view.querySelector('[data-keep="choose-reason"]')?.value.trim() || null;
+    run(b, "choose", { supplier_id: chosen.value, reason: why }, "Supplier chosen: drafting the PO");
   });
 }
 

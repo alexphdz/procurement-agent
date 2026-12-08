@@ -32,12 +32,15 @@ def run_rfq_agent(
     config: BuyerConfig,
     today: date,
     on_step: Callable[[ToolCall], None] = lambda call: None,
+    revision: str | None = None,
 ) -> Case:
+    """`revision`: the buyer asked for changes on a previous draft (previous draft + comment)."""
     if case.state == CaseState.INTAKE_DONE:
         start_rfq_drafting(case, store, config)  # refuses non-RFQ requests and unknown sites
     ctx = ToolContext(store=store, config=config, today=today)
     system_prompt = load_prompt("rfq_agent")
-    messages: list[dict] = [{"role": "user", "content": _brief(case, config)}]
+    brief = _brief(case, config) + (f"\n\n{revision}" if revision else "")
+    messages: list[dict] = [{"role": "user", "content": brief}]
 
     for _ in range(MAX_STEPS):
         with usage_scope(purpose="rfq_agent", case_id=case.case_id):

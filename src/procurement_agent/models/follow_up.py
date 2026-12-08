@@ -35,6 +35,9 @@ class ExtractedFollowUp(BaseModel):
     kind: FollowUpKind
     changes: list[ExtractedChange]
     summary: str  # one sentence in English
+    # Open specification gaps (exact text) that the message answers; code removes them only if
+    # the item specifications were changed in the same message.
+    resolved_gaps: list[str] = Field(default_factory=list)
 
 
 class FollowUpStatus(StrEnum):
@@ -52,3 +55,28 @@ class FollowUpRecord(StrictModel):
     rejected_changes: list[str] = Field(default_factory=list)  # not applied, with the reason
     status: FollowUpStatus
     detail: str = ""
+
+
+class ChangeTarget(StrEnum):
+    RFQ = "RFQ"
+    PO = "PO"
+
+
+class ChangeRequest(StrictModel):
+    """The buyer asked for changes on a draft instead of approving it (Phase 15)."""
+
+    at: datetime
+    by: str = NonEmptyStr
+    target: ChangeTarget
+    comment: str = NonEmptyStr
+    previous_hash: str
+    previous_message: str
+    previous_supplier_ids: list[str] = Field(default_factory=list)
+    note: str = ""  # what the agent says it did (or could not do)
+
+
+class PoCoverRevision(BaseModel):
+    """The LLM's new PO cover message after the buyer's comment."""
+
+    body: str
+    note: str  # one sentence in English: what changed, and what could not (and why)

@@ -10,7 +10,7 @@ import contextlib
 import logging
 import os
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
@@ -44,6 +44,7 @@ def create_app(
     llm_factory: Callable[[], LLM] | None = None,
     check_deadlines_periodically: bool = False,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    today: Callable[[], date] = date.today,
 ) -> FastAPI:
     def get_store() -> CaseStore:
         return store or CaseStore(os.environ.get("PROCURE_RUNTIME_DIR") or DEFAULT_RUNTIME_DIR)
@@ -126,7 +127,7 @@ def create_app(
 
     from procurement_agent.web.api import install
 
-    install(app, get_store, lambda: config or load_buyer_config(), get_llm)
+    install(app, get_store, lambda: config or load_buyer_config(), get_llm, today)
     return app
 
 

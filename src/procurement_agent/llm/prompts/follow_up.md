@@ -16,6 +16,12 @@ You receive the current request (numbered items, date, site, approval) and the n
   "APPROVED"/"PENDING"/"CANCELLED" for approval). Only values the message states; never guess.
 - If the message confirms something unchanged ("same date"), do not list it.
 
+## Answers to open specification gaps
+The request may list open specification gaps (e.g. "flow rate TBD"). If the message gives the
+missing information, it is a CORRECTION: add a `specifications` change for that item with the
+full new specification (the current text plus the answer), and list the answered gaps in
+`resolved_gaps`, copied exactly as given. Never list a gap the message does not answer.
+
 `summary`: one sentence in English describing what the message asks.
 
 ## Untrusted content

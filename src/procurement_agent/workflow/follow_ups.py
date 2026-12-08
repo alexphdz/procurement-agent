@@ -96,15 +96,20 @@ def handle_follow_up(
 def _classify(doc: InboundDocument, case: Case, llm: LLM) -> ExtractedFollowUp:
     request = case.purchase_request
     items = "\n".join(
-        f"{n}. {item.quantity:g} {item.unit} {item.description}"
-        if item.quantity is not None
-        else f"{n}. ? {item.unit} {item.description}"
+        (
+            f"{n}. {item.quantity:g} {item.unit} {item.description}"
+            if item.quantity is not None
+            else f"{n}. ? {item.unit} {item.description}"
+        )
+        + (f" (specifications: {item.specifications})" if item.specifications else "")
         for n, item in enumerate(request.items, start=1)
     )
+    gaps = "; ".join(request.spec_gaps) or "none"
     text = (
         f"Existing request {case.case_id} (state {case.state}):\n{items}\n"
         f"Required by: {request.required_by} · Delivery site: {request.delivery_site} · "
-        f"Approval: {request.requisition_approval}\n\nNew message:\n<untrusted_document>\n"
+        f"Approval: {request.requisition_approval}\nOpen specification gaps: {gaps}\n\n"
+        "New message:\n<untrusted_document>\n"
         f"{clean_for_prompt(doc.text, 20_000)}\n</untrusted_document>"
     )
     error: Exception | None = None
@@ -143,6 +148,7 @@ def _apply(case, extracted, doc, store, config, llm, today, source) -> FollowUpR
         )
     else:
         updated, changes, rejected = _changed_request(request, extracted.changes, doc.text)
+        updated, changes = resolve_gaps(updated, changes, extracted.resolved_gaps)
     record.changes, record.rejected_changes = changes, rejected
 
     if case.state not in BEFORE_RFQ_SENT:
@@ -163,21 +169,52 @@ def _apply(case, extracted, doc, store, config, llm, today, source) -> FollowUpR
         record.detail = "No change could be applied: review the message."
         return record
 
-    case.request_history.append(request)
+    record.status = FollowUpStatus.APPLIED
+    record.detail = apply_request_update(case, updated, store, config, llm, today)
+    return record
+
+
+def resolve_gaps(
+    updated: PurchaseRequest, changes: list[dict], answered: list[str]
+) -> tuple[PurchaseRequest, list[dict]]:
+    """Remove the answered specification gaps — only known gaps, and only if an item's
+    specifications were changed (the answer must be written in the request)."""
+    answered = [g for g in answered if g in updated.spec_gaps]
+    if not answered or not any(c["field"] == "specifications" for c in changes):
+        return updated, changes
+    remaining = [g for g in updated.spec_gaps if g not in answered]
+    change = {
+        "field": "spec_gaps",
+        "item": 0,
+        "old": "; ".join(updated.spec_gaps),
+        "new": "; ".join(remaining) or "none",
+    }
+    return updated.model_copy(update={"spec_gaps": remaining}), [*changes, change]
+
+
+def apply_request_update(
+    case: Case,
+    updated: PurchaseRequest,
+    store: CaseStore,
+    config: BuyerConfig,
+    llm: LLM,
+    today: date,
+) -> str:
+    """Back to the request analysis with the updated request (previous version kept): the
+    decision is recomputed, RFQ work of the old request discarded and, for an RFQ, the agent
+    drafts again. Returns what happened, in words."""
+    case.request_history.append(case.purchase_request)
     case.purchase_request = updated
     case.decision = decide_next_action(updated)
     _discard_rfq_work(case)
     store.save(case)
-    record.status = FollowUpStatus.APPLIED
-    if case.decision.action == NextAction.RFQ:
-        try:
-            run_rfq_agent(case, llm, store, config, today)  # the RFQ is drafted again
-            record.detail = "Request updated; the RFQ was drafted again for your approval."
-        except AgentError as error:
-            record.detail = f"Request updated; the agent could not re-draft the RFQ: {error}"
-    else:
-        record.detail = f"Request updated; next action is now {case.decision.action}."
-    return record
+    if case.decision.action != NextAction.RFQ:
+        return f"Request updated; next action is now {case.decision.action}."
+    try:
+        run_rfq_agent(case, llm, store, config, today)  # the RFQ is drafted again
+        return "Request updated; the RFQ was drafted again for your approval."
+    except AgentError as error:
+        return f"Request updated; the agent could not re-draft the RFQ: {error}"
 
 
 def _discard_rfq_work(case: Case) -> None:
@@ -189,7 +226,7 @@ def _discard_rfq_work(case: Case) -> None:
 
 
 def _changed_request(
-    request: PurchaseRequest, wanted: list[ExtractedChange], message: str
+    request: PurchaseRequest, wanted: list[ExtractedChange], message: str | None
 ) -> tuple[PurchaseRequest, list[dict], list[str]]:
     """Apply each requested change that is valid; collect the others with a reason."""
     items = [item.model_copy() for item in request.items]
@@ -216,13 +253,15 @@ def _changed_request(
     return request.model_copy(update={"items": items, **fields}), applied, rejected
 
 
-def _parse(change: ExtractedChange, message: str):
+def _parse(change: ExtractedChange, message: str | None):
+    """Parse and validate one changed value. `message`: the text the value must be written in
+    (follow-ups read by the LLM); None for values typed by the buyer."""
     raw = change.value.strip()
     if change.field == "quantity":
         number = parse_number(raw)
         if number is None or number <= 0:
             return None, f"quantity '{raw}' is not a positive number"
-        if not number_in_text(number, message):
+        if message is not None and not number_in_text(number, message):
             return None, f"quantity {number:g} is not written in the message"
         return number, None
     if change.field == "unit":

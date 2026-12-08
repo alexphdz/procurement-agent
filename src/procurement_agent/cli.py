@@ -469,6 +469,34 @@ def cmd_serve(args: argparse.Namespace) -> None:
     uvicorn.run("procurement_agent.server:app", host=args.host, port=args.port)
 
 
+def cmd_request_changes(args: argparse.Namespace) -> None:
+    """Instead of approving the RFQ or PO draft, ask for changes; the agent redoes it."""
+    from datetime import date
+
+    from procurement_agent.config import load_buyer_config
+    from procurement_agent.llm.client import ClaudeLLM
+    from procurement_agent.models.rfq import CaseState
+    from procurement_agent.workflow.changes import request_po_changes, request_rfq_changes
+
+    store = _store()
+    case = store.load(args.case_id)
+    if case.state == CaseState.PO_PENDING_APPROVAL:
+        case = request_po_changes(case, args.comment, args.by, ClaudeLLM(), store)
+    else:
+        case = request_rfq_changes(
+            case,
+            args.comment,
+            args.by,
+            ClaudeLLM(),
+            store,
+            load_buyer_config(),
+            date.today(),
+            on_step=_print_tool_call,
+        )
+    print(f"{case.case_id} → {case.state}")
+    print(f"Agent: {case.change_requests[-1].note}")
+
+
 def cmd_invite(args: argparse.Namespace) -> None:
     """Invite more suppliers to a sent RFQ (the command is the buyer's approval)."""
     from datetime import date
@@ -627,6 +655,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("reprocess", help="Process a stored inbound email again (by Message-Id)")
     p.add_argument("message_id", help="Message-Id or a unique part of it")
     p.set_defaults(func=cmd_reprocess)
+
+    p = sub.add_parser("request-changes", help="Ask for changes on the RFQ or PO draft")
+    p.add_argument("case_id")
+    p.add_argument("comment")
+    p.add_argument("--by", required=True, help="Your name")
+    p.set_defaults(func=cmd_request_changes)
 
     p = sub.add_parser("invite", help="Invite more suppliers to a sent RFQ (no IDs: list them)")
     p.add_argument("case_id")
