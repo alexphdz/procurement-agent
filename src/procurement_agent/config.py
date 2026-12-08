@@ -71,6 +71,8 @@ class BuyerConfig(StrictModel):
     # Report files produced for each final comparison (same content in every format).
     comparison_formats: list[ReportFormat] = Field(default=[ReportFormat.XLSX], min_length=1)
     purchase_order_formats: list[ReportFormat] = Field(default=[ReportFormat.PDF], min_length=1)
+    # How often `procure serve` checks RFQ response deadlines.
+    deadline_check_minutes: int = Field(default=15, gt=0)
     email: EmailSettings
 
     @model_validator(mode="after")

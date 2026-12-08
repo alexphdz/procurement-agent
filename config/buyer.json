@@ -49,6 +49,7 @@
   "comparison_weights": {"price": 0.7, "lead_time": 0.3},
   "comparison_formats": ["XLSX"],
   "purchase_order_formats": ["PDF"],
+  "deadline_check_minutes": 15,
   "email": {
     "mode": "simulated",
     "address_domain": "quoly.app",

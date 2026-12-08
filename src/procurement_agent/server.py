@@ -2,12 +2,14 @@
 
 Run locally: `procure serve`, expose with `cloudflared tunnel --url http://localhost:8000`.
 Responds fast: routing, dedup and storage happen in the request; the LLM work runs after the
-response (BackgroundTasks).
+response (BackgroundTasks). While running, it also checks RFQ response deadlines periodically.
 """
 
+import asyncio
+import contextlib
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 
 from dotenv import load_dotenv
@@ -40,11 +42,33 @@ def create_app(
     store: CaseStore | None = None,
     config: BuyerConfig | None = None,
     llm_factory: Callable[[], LLM] | None = None,
+    check_deadlines_periodically: bool = False,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> FastAPI:
-    app = FastAPI(title="procurement-agent webhooks")
-
     def get_store() -> CaseStore:
         return store or CaseStore(os.environ.get("PROCURE_RUNTIME_DIR") or DEFAULT_RUNTIME_DIR)
+
+    async def deadline_loop() -> None:
+        from procurement_agent.workflow.deadlines import check_deadlines
+
+        while True:
+            cfg = config or load_buyer_config()
+            try:
+                result = await asyncio.to_thread(check_deadlines, get_store(), cfg, clock())
+                if result.closed or result.errors:
+                    logger.info("deadline check: closed=%s errors=%s", result.closed, result.errors)
+            except Exception:  # the loop must survive a bad run
+                logger.exception("deadline check failed")
+            await asyncio.sleep(cfg.deadline_check_minutes * 60)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        task = asyncio.create_task(deadline_loop()) if check_deadlines_periodically else None
+        yield
+        if task:
+            task.cancel()
+
+    app = FastAPI(title="procurement-agent webhooks", lifespan=lifespan)
 
     def get_llm() -> LLM:
         if llm_factory:
@@ -103,4 +127,4 @@ def create_app(
     return app
 
 
-app = create_app()
+app = create_app(check_deadlines_periodically=True)

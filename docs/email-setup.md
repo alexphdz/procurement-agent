@@ -102,6 +102,9 @@ PROCURE_EMAIL_MODE=mailgun uv run procure approve PR-26-9001 --by Alexis   # RFQ
 # reply from Gmail to each RFQ email, then:
 uv run procure inbox && uv run procure compare PR-26-9001
 ```
+While `procure serve` runs it also closes quote reception of overdue RFQs every 15 minutes
+(`deadline_check_minutes` in `config/buyer.json`; once by hand: `uv run procure check-deadlines`).
+
 Or set `PROCURE_EMAIL_MODE=mailgun` in `.env` and use the sandbox (no supplier simulator in that
 mode; press 🔄 Refresh after replying).
 

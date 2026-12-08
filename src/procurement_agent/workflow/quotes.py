@@ -127,6 +127,14 @@ def _finalize_comparison(
     With no valid quote there is nothing to compare: the case stays QUOTES_INSUFFICIENT."""
     if not any(q.status == QuoteStatus.VALID for q in case.current_quotes()):
         case.comparison = None
+        case.notifications.append(
+            Notification(
+                at=now,
+                kind="reception_closed",
+                message=f"{case.case_id}: quote reception closed with no valid quote "
+                f"({reception.received} received). Nothing to compare: review the case.",
+            )
+        )
         store.save(case)
         return
     comparison = compare_quotes(case, config, now, ComparisonStatus.FINAL)

@@ -466,6 +466,19 @@ def cmd_serve(args: argparse.Namespace) -> None:
     uvicorn.run("procurement_agent.server:app", host=args.host, port=args.port)
 
 
+def cmd_check_deadlines(args: argparse.Namespace) -> None:
+    """Close quote reception of every case whose RFQ response deadline has passed."""
+    from datetime import UTC, datetime
+
+    from procurement_agent.config import load_buyer_config
+    from procurement_agent.workflow.deadlines import check_deadlines
+
+    result = check_deadlines(_store(), load_buyer_config(), datetime.now(UTC))
+    print(f"Checked {result.checked} cases receiving quotes; closed: {result.closed or 'none'}")
+    for case_id, error in result.errors.items():
+        print(f"  error in {case_id}: {error}")
+
+
 def cmd_inbox(args: argparse.Namespace) -> None:
     from procurement_agent.mail.inbound import read_inbox
 
@@ -590,6 +603,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("reprocess", help="Process a stored inbound email again (by Message-Id)")
     p.add_argument("message_id", help="Message-Id or a unique part of it")
     p.set_defaults(func=cmd_reprocess)
+
+    p = sub.add_parser("check-deadlines", help="Close quote reception of overdue RFQs")
+    p.set_defaults(func=cmd_check_deadlines)
 
     p = sub.add_parser("costs", help="AI cost per case, purpose and model")
     p.add_argument("--case", help="Only this case")

@@ -191,3 +191,8 @@ case ID is a follow-up; otherwise a new request. The LLM classifies it (`prompts
 code applies it under the case lock: before the RFQ is sent corrections update the request
 (previous version in `request_history`), recompute the decision and re-draft the RFQ; after that
 nothing changes and the buyer is notified. Corrected numbers must be written in the message.
+
+## Phase 12: deadline scheduler
+`workflow/deadlines.check_deadlines` closes quote reception of every case in RFQ_SENT /
+RECEIVING_QUOTES whose response deadline has passed (existing closing rule, under the case lock).
+`procure serve` runs it every `deadline_check_minutes`; `procure check-deadlines` runs it once.
