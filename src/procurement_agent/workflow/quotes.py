@@ -57,6 +57,24 @@ def receive_quote_webhook(
         )
         return QuoteReceipt(rejected_reason=str(rejection))
 
+    with store.lock(case.case_id):
+        # Reload inside the lock: another reply may have changed the case meanwhile.
+        case = store.load(case.case_id)
+        return _receive_locked(case, supplier, payload, llm, store, config, now)
+
+
+def _receive_locked(case, supplier, payload, llm, store, config, now) -> QuoteReceipt:
+    if case.state not in (CaseState.RFQ_SENT, CaseState.RECEIVING_QUOTES):
+        reason = f"Case {case.case_id} is {case.state}: not receiving quotes"
+        store.append_audit(
+            AuditEvent(
+                case_id=UNMATCHED,
+                actor="system",
+                event="quote_rejected",
+                details={"from": payload.from_email, "reason": reason},
+            )
+        )
+        return QuoteReceipt(rejected_reason=reason)
     rfq = case.current_rfq
     number = sum(q.supplier_id == supplier.id for q in case.quotes) + 1
     with usage_scope(purpose="quote_extraction", case_id=case.case_id):
@@ -84,10 +102,11 @@ def close_reception_if_due(
     case_id: str, store: CaseStore, config: BuyerConfig, now: datetime
 ) -> Case:
     """Deadline check (a scheduler will call this; the simulator does for now)."""
-    case = store.load(case_id)
-    if case.state in (CaseState.RFQ_SENT, CaseState.RECEIVING_QUOTES):
-        _close_if_due(case, store, config, now)
-    return case
+    with store.lock(case_id):
+        case = store.load(case_id)
+        if case.state in (CaseState.RFQ_SENT, CaseState.RECEIVING_QUOTES):
+            _close_if_due(case, store, config, now)
+        return case
 
 
 def _close_if_due(

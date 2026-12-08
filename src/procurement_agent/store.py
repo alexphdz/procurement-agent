@@ -1,5 +1,8 @@
 """File-based persistence for the pre-MVP: one JSON file per case + an append-only audit log."""
 
+import fcntl
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -41,6 +44,19 @@ class CaseStore:
                 f"replace it, or delete it ({first['msg']} at "
                 f"{'.'.join(map(str, first['loc']))})"
             ) from error
+
+    @contextmanager
+    def lock(self, case_id: str) -> Iterator[None]:
+        """Exclusive per-case lock (also across processes): load → change → save inside it, so
+        two events on the same case never overwrite each other. Other cases are not blocked."""
+        path = self.root / "locks" / f"{case_id}.lock"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
 
     def delete(self, case_id: str) -> None:
         self._case_path(case_id).unlink(missing_ok=True)

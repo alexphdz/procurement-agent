@@ -56,6 +56,11 @@ def intake_document(
     on_step("store")
 
     case_id = case_id or _case_id_for(request)
+    with store.lock(case_id):  # two emails with the same request ID cannot both create it
+        return _create_case(doc, request, decision, case_id, replace, store, scope, source)
+
+
+def _create_case(doc, request, decision, case_id, replace, store, scope, source) -> Case:
     if store.exists(case_id):
         if not replace:
             raise CaseExistsError(case_id)

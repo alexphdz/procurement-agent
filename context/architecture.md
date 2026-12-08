@@ -68,7 +68,8 @@ src/procurement_agent/
 │   ├── pipeline.py         run_pipeline (intake → agent → approval gate), approve_and_send
 │   └── status.py           next_step(case): hint shared by the CLI and the sandbox
 ├── cli.py                  `procure` CLI: costs, serve, inbox, reprocess, run, simulate-replies, quotes, compare, select, po, approve-po, reject-po, parse, intake, list, show, suppliers, draft-rfq, edit, approve, reject, outbox, audit, delete (+ one command per new step)
-├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl
+├── store.py                CaseStore: runtime/cases/<id>.json + append-only runtime/audit.jsonl;
+│                           lock(case_id): per-case exclusive lock for concurrent events
 ├── reports/                Same tables rendered in every configured format
 │   ├── common.py           Table, ReportTables, format_cell, write_report (renderer registry)
 │   ├── comparison_report.py  comparison tables → write_comparison_reports
@@ -177,3 +178,9 @@ Every response of `ClaudeLLM` (extract and run_turn) appends a record to `runtim
 model, purpose, case, run, tokens, latency, cost (from `config/llm_prices.json`). Call sites set
 `usage_scope(purpose=…, case_id=…)`; the request extraction runs before the case exists and is
 linked to it afterwards. `procure costs [--case|--run]`; eval scripts print their run cost.
+
+## Concurrency
+There is no long-lived agent per case: each event (CLI command, sandbox button, inbound email)
+loads the case, advances it one step and saves it; between events nothing runs. Events on
+different cases run in parallel; events on the same case are serialized by `CaseStore.lock`
+(webhook quote processing, deadline close, case creation).
