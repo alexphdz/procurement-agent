@@ -203,3 +203,6 @@ and its JSON API at `/api` (`web/api.py`). `web/views.py` derives what the buyer
 status in words, next step, progress steps, activity text). Human gates call the same workflow
 functions as the CLI; slow work runs in background jobs. Live work: `workflow/jobs.py`
 (job files in runtime/jobs/ + `.busy` markers written by `CaseStore.lock`). The page polls every 2 s.
+
+Draft PO: `render_purchase_order_draft` renders the current PO on demand (never stored) with a
+"DRAFT - NOT VALID" title and PDF watermark; `/api/cases/<id>/po-draft?format=` while PO_PENDING_APPROVAL.

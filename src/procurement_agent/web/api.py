@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, FastAPI, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -118,6 +118,7 @@ def install(
             "timeline": [views.describe(e) for e in store.read_audit(case_id)],
             "cost": summarize(UsageLog(store.root / "usage.jsonl").read(), case_id=case_id),
             "files": files,
+            "po_formats": [str(f) for f in get_config().purchase_order_formats],
         }
 
     @api.get("/cases/{case_id}/files/{name}")
@@ -127,6 +128,32 @@ def install(
         if path.parent != folder or not path.is_file():
             raise HTTPException(404, "File not found")
         return FileResponse(path, filename=name)
+
+    @api.get("/cases/{case_id}/po-draft")
+    def po_draft(case_id: str, format: str = "PDF") -> Response:
+        """The PO under review as a watermarked draft (only while waiting for approval)."""
+        from procurement_agent.models.comparison import ReportFormat
+        from procurement_agent.models.rfq import CaseState
+        from procurement_agent.reports.purchase_order_report import render_purchase_order_draft
+
+        case = load(get_store(), case_id)
+        try:
+            report_format = ReportFormat(format.upper())
+        except ValueError as error:
+            raise HTTPException(400, f"Unknown format {format}") from error
+        if case.state != CaseState.PO_PENDING_APPROVAL:
+            raise HTTPException(409, "There is no draft: the PO is not waiting for approval")
+        data, name = render_purchase_order_draft(case.current_po, report_format)
+        media = {
+            "PDF": "application/pdf",
+            "DOCX": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "XLSX": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }
+        return Response(
+            data,
+            media_type=media[str(report_format)],
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
 
     # --- New request ----------------------------------------------------------------------
 

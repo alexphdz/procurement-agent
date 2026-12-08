@@ -321,7 +321,8 @@ function approvePoPanel(detail) {
     <p class="muted small">Nothing is sent until you approve. The PO documents are attached to the email.</p>
     ${poFacts(poOf(detail.case))}
     <p class="error" id="action-error" hidden></p>
-    <div class="row end"><button class="btn danger" data-do="po-reject">Reject…</button>
+    <div class="row end">${detail.po_formats.map((f) => `<a class="btn" href="/api/cases/${encodeURIComponent(detail.card.case_id)}/po-draft?format=${f}">⬇ Draft PO (${f})</a>`).join(" ")}
+      <span class="spacer"></span><button class="btn danger" data-do="po-reject">Reject…</button>
       <button class="btn primary" data-do="po-approve">Approve and send the PO</button></div>
     ${rejectBlock("po")}</div>`;
 }

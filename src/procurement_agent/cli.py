@@ -462,8 +462,10 @@ def cmd_serve(args: argparse.Namespace) -> None:
 
     print(f"Buyer app: http://localhost:{args.port}/app")
     print(f"Webhook:   http://{args.host}:{args.port}{INBOUND_PATH}")
-    print(f"Real email: expose it with `ngrok http {args.port}` and use "
-          f"https://<tunnel host>{INBOUND_PATH} in the Mailgun forwarding rule.\n")
+    print(
+        f"Real email: expose it with `ngrok http {args.port}` and use "
+        f"https://<tunnel host>{INBOUND_PATH} in the Mailgun forwarding rule.\n"
+    )
     uvicorn.run("procurement_agent.server:app", host=args.host, port=args.port)
 
 

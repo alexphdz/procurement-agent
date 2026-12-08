@@ -33,8 +33,24 @@ def sanitize(text: str) -> str:
     return text.encode("latin-1", errors="replace").decode("latin-1")
 
 
+class _Pdf(FPDF):
+    watermark: str | None = None
+
+    def header(self) -> None:
+        """Drawn first on every page, so the content prints over it."""
+        if not self.watermark:
+            return
+        self.set_font("Helvetica", "B", 80)
+        self.set_text_color(226, 226, 226)
+        width = self.get_string_width(self.watermark)
+        with self.rotation(25, x=self.w / 2, y=self.h / 2):
+            self.text(self.w / 2 - width / 2, self.h / 2 + 10, self.watermark)
+        self.set_text_color(0, 0, 0)
+
+
 def render(tables: ReportTables, path: Path) -> None:
-    pdf = FPDF(orientation="L", format="A4")
+    pdf = _Pdf(orientation="L", format="A4")
+    pdf.watermark = sanitize(tables.watermark) if tables.watermark else None
     pdf.set_auto_page_break(auto=True, margin=12)
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 14)

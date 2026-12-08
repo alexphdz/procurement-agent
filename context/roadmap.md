@@ -48,6 +48,7 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
   chat (and the board updates). Asking about a case that is working returns its current step.
 - **Approval stamp on documents**: print "approved by, date, verification code (content hash)" on
   the PO and on the comparison after the choice; formal e-signature later, per customer needs.
+- **Draft PO download ✅ 2026-12-08**: watermarked draft in the configured formats before approval.
 - **Buyer UI ✅ 2026-12-08**: board + case page at /app, live work, human gates in the browser.
 - **Clarify / hold actions**: ask the requester for missing data and resume CLARIFY / HOLD cases when answered or approved (today they stop with no action).
 - **Edit RFQ/PO text in the UI** and dismiss reviewed notices.

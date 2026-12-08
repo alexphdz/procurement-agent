@@ -1,5 +1,6 @@
 """Purchase order documents: the same PO tables rendered in each configured format."""
 
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -66,3 +67,20 @@ def write_purchase_order_documents(
     po: PurchaseOrder, formats: Sequence[ReportFormat], folder: Path
 ) -> list[Path]:
     return write_report(build_po_tables(po), formats, folder, po.po_number)
+
+
+DRAFT_MARK = "DRAFT - NOT VALID"
+
+
+def render_purchase_order_draft(
+    po: PurchaseOrder, report_format: ReportFormat
+) -> tuple[bytes, str]:
+    """The current PO as a draft document for review before approval: generated on demand (never
+    stored next to the official documents), watermarked and titled as not valid."""
+    tables = build_po_tables(po)
+    tables.title = f"DRAFT - {tables.title} (not valid as a purchase order until approved)"
+    tables.watermark = DRAFT_MARK
+    stem = f"{po.po_number}-DRAFT"
+    with tempfile.TemporaryDirectory() as folder:
+        [path] = write_report(tables, [report_format], Path(folder), stem)
+        return path.read_bytes(), path.name

@@ -24,6 +24,7 @@ class ReportTables:
     title: str
     summary_text: str
     tables: list[Table]
+    watermark: str | None = None  # e.g. "DRAFT - NOT VALID": drawn across every PDF page
 
 
 def format_cell(value: Any, empty: str = "—") -> str:
