@@ -27,6 +27,8 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
 - **Reject with feedback**: the buyer rejects with comments and the agent redrafts (today reject is terminal).
 - **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
+- **Corrections and duplicates ✅ 2026-12-08**: follow-up messages update the case before the RFQ is sent, alert the buyer after; eval 4/4.
+- **RFQ amendments**: after a correction on a sent RFQ, draft an amendment to suppliers (with approval).
 - **AI cost tracking ✅ 2026-12-08**: every call recorded (tokens, latency, cost by purpose/case/run); `procure costs`.
 - **Prompt-injection hardening ✅ 2026-12-08**: delimited data, grounding, RFQ message guard, detector, adversarial eval (10/10 resisted).
 - **Email attachments ✅ 2026-12-08**: PDF/XLSX/text read for requests and quotes (OCR and DOCX later).

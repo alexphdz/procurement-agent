@@ -257,6 +257,29 @@ def render_extracted(case: Case) -> None:
         box.caption(f"💡 Suggestion for the buyer (advisory): {tip}")
 
 
+def render_follow_ups(case: Case) -> None:
+    raw = {
+        "follow_ups": [f.model_dump(mode="json") for f in case.follow_ups],
+        "previous_request_versions": [r.model_dump(mode="json") for r in case.request_history],
+    }
+    box = stage("4b. Follow-ups (corrections, duplicates, cancellations)", raw=raw, key="follow")
+    colors = {"APPLIED": "green", "NEEDS_BUYER": "orange", "RECORDED": "gray"}
+    for record in case.follow_ups:
+        box.markdown(
+            f"`{record.at:%Y-%m-%d %H:%M}` **{record.kind}** · "
+            f":{colors.get(record.status, 'gray')}[{record.status}] · {record.summary}"
+        )
+        for change in record.changes:
+            box.markdown(
+                f"- {change['field']} (item {change['item']}): "
+                f"{change['old']} → **{change['new']}**"
+            )
+        for rejected in record.rejected_changes:
+            box.caption(f"not applied: {rejected}")
+        if record.detail:
+            box.caption(record.detail)
+
+
 def render_decision(case: Case) -> None:
     decision = case.decision
     box = stage("4. Decision (rule in code)", raw=decision.model_dump(mode="json"), key="decision")
@@ -283,6 +306,8 @@ def case_view(case: Case) -> None:
     render_parsed(case)
     render_extracted(case)
     render_decision(case)
+    if case.follow_ups:
+        render_follow_ups(case)
     if case.decision.action != NextAction.RFQ:
         st.info(FLOW_END[case.decision.action])
     else:

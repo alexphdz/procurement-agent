@@ -10,6 +10,7 @@ from procurement_agent.llm.client import LLMTurn, ToolCallRequest
 from procurement_agent.mail.inbound import handle_inbound, read_inbox
 from procurement_agent.mail.senders import record_sent_message_id
 from procurement_agent.models.extraction import ExtractedItem, ExtractedRequest
+from procurement_agent.models.follow_up import ExtractedFollowUp
 from procurement_agent.models.rfq import CaseState
 from procurement_agent.store import CaseStore
 
@@ -61,6 +62,8 @@ class FakeLLM:
     def extract(self, system_prompt, user_text, output_model):
         self.extract_calls += 1
         self.last_text = user_text
+        if output_model is ExtractedFollowUp:
+            return ExtractedFollowUp(kind="DUPLICATE", changes=[], summary="Same request resent")
         return ExtractedRequest(
             request_id=self.request_id,
             requested_on="",
@@ -134,11 +137,12 @@ def test_reply_to_one_of_our_emails_is_not_a_request(store):
     assert llm.extract_calls == 0 and store.list_cases() == []
 
 
-def test_existing_request_id_is_not_overwritten(store):
+def test_a_second_email_about_the_same_request_is_a_follow_up_not_a_new_case(store):
     handle_inbound(_form(), store, _config(), FakeLLM(), NOW)
     result = handle_inbound(_form(), store, _config(), FakeLLM(), NOW)  # new Message-Id, same PR
-    assert result.status == "duplicate_request"
-    assert "PR-26-9101" in result.detail
+    assert result.status == "follow_up"
+    assert "PR-26-9101" in result.detail and "DUPLICATE" in result.detail
+    assert len(store.list_cases()) == 1
 
 
 def test_without_allowed_requesters_nothing_is_processed(store):

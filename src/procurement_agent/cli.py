@@ -165,6 +165,36 @@ def cmd_run(args: argparse.Namespace) -> None:
     from procurement_agent.workflow.pipeline import run_pipeline
 
     print(f"Running the agent ({model_name()}) on {args.file}...")
+    if not args.replace:  # like an email: a document about an existing case is a follow-up
+        from procurement_agent.tools.intake import parse_inbound_message
+        from procurement_agent.workflow.follow_ups import route_document
+
+        outcome = route_document(
+            parse_inbound_message(Path(args.file)),
+            ClaudeLLM(),
+            _store(),
+            load_buyer_config(),
+            date.today(),
+            source=args.file,
+        )
+        if outcome.follow_up is not None:
+            record = outcome.follow_up
+            print(f"Follow-up of {outcome.case.case_id}: {record.kind} → {record.status}")
+            print(f"  {record.summary}")
+            for change in record.changes:
+                print(
+                    f"  changed {change['field']} (item {change['item']}): "
+                    f"{change['old']} → {change['new']}"
+                )
+            for rejected in record.rejected_changes:
+                print(f"  not applied: {rejected}")
+            if record.detail:
+                print(f"  {record.detail}")
+            print()
+        _print_case(outcome.case)
+        if outcome.error:
+            print(f"\nAgent error: {outcome.error}")
+        return
     result = run_pipeline(
         Path(args.file),
         ClaudeLLM(),

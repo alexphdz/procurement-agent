@@ -250,8 +250,8 @@ def _process_buyer_message(
 ) -> None:
     from procurement_agent.mail.senders import was_sent_by_us
     from procurement_agent.tools.intake import ExtractionError
+    from procurement_agent.workflow.follow_ups import route_document
     from procurement_agent.workflow.intake import CaseExistsError
-    from procurement_agent.workflow.pipeline import run_document_pipeline
 
     payload = result.payload
     if was_sent_by_us(payload.in_reply_to, store):
@@ -261,7 +261,7 @@ def _process_buyer_message(
         result.detail = f"{payload.from_email} is not an allowed requester"
     else:
         try:
-            outcome = run_document_pipeline(
+            outcome = route_document(  # a message about an existing case is a follow-up
                 document_from_payload(payload),
                 llm,
                 store,
@@ -280,6 +280,14 @@ def _process_buyer_message(
             result.detail = f"No purchase request could be read from it ({reason})"
         else:
             case = outcome.case
+            if outcome.follow_up is not None:
+                record = outcome.follow_up
+                result.status = "follow_up"
+                result.detail = (
+                    f"Case {case.case_id}: {record.kind} → {record.status}. {record.summary}"
+                )
+                _update_status(result)
+                return
             result.status = "request"
             result.detail = f"Case {case.case_id}: {case.decision.action} → {case.state}"
             if outcome.error:

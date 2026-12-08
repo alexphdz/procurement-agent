@@ -184,3 +184,10 @@ There is no long-lived agent per case: each event (CLI command, sandbox button, 
 loads the case, advances it one step and saves it; between events nothing runs. Events on
 different cases run in parallel; events on the same case are serialized by `CaseStore.lock`
 (webhook quote processing, deadline close, case creation).
+
+## Phase 11: follow-ups (corrections, duplicates, cancellations)
+`workflow/follow_ups.route_document`: a document (email or file) that names exactly one existing
+case ID is a follow-up; otherwise a new request. The LLM classifies it (`prompts/follow_up.md`);
+code applies it under the case lock: before the RFQ is sent corrections update the request
+(previous version in `request_history`), recompute the decision and re-draft the RFQ; after that
+nothing changes and the buyer is notified. Corrected numbers must be written in the message.
