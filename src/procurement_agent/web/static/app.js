@@ -76,6 +76,7 @@ function route() {
 
 async function refresh() {
   const r = route();
+  if (chatOpen()) refreshChat();
   try {
     if (r.page === "case") {
       const [detail, board] = await Promise.all([api(`/api/cases/${encodeURIComponent(r.id)}`), api("/api/board")]);
@@ -682,5 +683,102 @@ form.addEventListener("submit", async (e) => {
     errorEl.hidden = false;
   }
 });
+
+// --- Chat with the central agent (Phase 17) ---------------------------------------------------
+
+const chatPanel = document.getElementById("chat");
+const chatLog = document.getElementById("chat-log");
+let chatRendered = "";
+let focusOff = false;  // the buyer removed the focus on the current case
+
+const store = {  // per-viewer convenience only (may be unavailable)
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
+};
+const chatOpen = () => !chatPanel.hidden;
+function setChat(open) {
+  chatPanel.hidden = !open;
+  document.body.classList.toggle("chat-open", open);
+  store.set("chat-open", open ? "1" : "0");
+  if (open) { chatRendered = ""; refreshChat(); renderFocus(); document.getElementById("chat-input").focus(); }
+}
+document.getElementById("chat-toggle").addEventListener("click", () => setChat(!chatOpen()));
+document.getElementById("chat-close").addEventListener("click", () => setChat(false));
+
+function currentFocus() {
+  const r = route();
+  return r.page === "case" && !focusOff ? r.id : null;
+}
+function renderFocus() {
+  const r = route();
+  const el = document.getElementById("chat-focus");
+  if (r.page !== "case") { el.innerHTML = '<span class="focus-chip off">All cases</span>'; return; }
+  el.innerHTML = focusOff
+    ? `<span class="focus-chip off">All cases <button title="Focus on this case">↺ ${esc(r.id)}</button></span>`
+    : `<span class="focus-chip">About ${esc(r.id)} <button title="Talk about all cases">✕</button></span>`;
+  el.querySelector("button").addEventListener("click", () => { focusOff = !focusOff; renderFocus(); });
+}
+window.addEventListener("hashchange", () => { focusOff = false; renderFocus(); });
+
+const EXAMPLES = ["What needs me today?", "Which suppliers have not replied yet?", "Why is the second supplier ranked below?", "How much have we spent on AI?"];
+
+async function refreshChat() {
+  let data;
+  try { data = await api("/api/chat"); } catch { return; }
+  document.getElementById("chat-thinking").hidden = !data.thinking;
+  const key = JSON.stringify(data.messages);
+  if (key === chatRendered) return;
+  const atBottom = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 60;
+  chatRendered = key;
+  chatLog.innerHTML = data.messages.length ? data.messages.map(messageHtml).join("")
+    : `<div class="chat-empty">Ask about your cases or ask for an action. For example:<ul>${EXAMPLES.map((e) => `<li data-example>${esc(e)}</li>`).join("")}</ul>
+       Actions are prepared as cards: nothing changes until you confirm. I never approve or send.</div>`;
+  chatLog.querySelectorAll("[data-example]").forEach((li) => li.addEventListener("click", () => sendChat(li.textContent)));
+  chatLog.querySelectorAll("[data-proposal]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.proposal, b.dataset.decision, b)));
+  if (atBottom || data.messages.length) chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+function messageHtml(m) {
+  const time = `<span class="meta">${clock(m.at)}${m.focus ? ` · ${esc(m.focus)}` : ""}</span>`;
+  if (m.proposal) {
+    const p = m.proposal;
+    const label = p.action === "invite_suppliers" ? "Approve and send" : "Confirm";
+    const state = { PENDING: "", CONFIRMED: "running", DONE: "done", FAILED: "failed", CANCELLED: "cancelled" }[p.status];
+    const buttons = p.status === "PENDING"
+      ? `<div class="row end"><button class="btn" data-proposal="${p.id}" data-decision="cancel">Cancel</button>
+         <button class="btn primary" data-proposal="${p.id}" data-decision="confirm">${label}</button></div>`
+      : `<span class="badge ${p.status === "DONE" ? "ok" : p.status === "FAILED" ? "bad" : p.status === "CONFIRMED" ? "work" : "demo"}">${p.status === "CONFIRMED" ? "running…" : p.status.toLowerCase()}</span>`;
+    return `<div class="proposal ${state}"><div class="small"><b>Proposed action</b> · <a class="mono" href="#/cases/${encodeURIComponent(p.case_id)}">${esc(p.case_id)}</a></div>
+      <div class="what">${esc(p.summary)}</div>${buttons}</div>`;
+  }
+  const bad = m.role === "system" && m.text.startsWith("✗");
+  const text = esc(m.text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");  // bold only, after escaping
+  return `<div class="msg ${m.role}${bad ? " bad" : ""}">${text}${m.role === "system" ? "" : time}</div>`;
+}
+
+async function decide(id, decision, button) {
+  button.disabled = true;
+  try {
+    await post(`/api/chat/proposals/${id}/${decision}`);
+    if (decision === "confirm") toast("Confirmed: running in the background");
+  } catch (e) { toast(e.message, true); }
+  chatRendered = ""; refreshChat(); lastRender = ""; refresh();
+}
+
+async function sendChat(text) {
+  text = (text || "").trim();
+  if (!text) return;
+  const input = document.getElementById("chat-input");
+  try {
+    await post("/api/chat", { text, focus: currentFocus() });
+    input.value = "";
+    chatRendered = ""; refreshChat();
+  } catch (e) { toast(e.message, true); }
+}
+document.getElementById("chat-form").addEventListener("submit", (e) => { e.preventDefault(); sendChat(document.getElementById("chat-input").value); });
+document.getElementById("chat-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(e.target.value); }
+});
+if (store.get("chat-open") === "1") setChat(true);
 
 start();

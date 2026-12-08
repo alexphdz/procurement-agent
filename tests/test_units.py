@@ -11,6 +11,8 @@ from procurement_agent.rules.units import normalize_unit
         ("pcs", Unit.EA),
         ("pieza", Unit.EA),
         ("pzas", Unit.EA),
+        ("pares", Unit.PAIR),
+        ("pairs", Unit.PAIR),
         ("kg", Unit.KG),
         ("Kilograms", Unit.KG),
         ("L", Unit.L),

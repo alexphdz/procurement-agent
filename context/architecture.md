@@ -232,3 +232,12 @@ phrases each item (same count, retried once, else the original list). Requester 
 email sender, else `runtime/requesters.json`, else typed by the buyer. `send_questions` = the
 buyer's approval (hash) + email with a reply token (`Case.questions`). Inbound: a reply to that
 token from the requester is applied with `correct_request_from_document`; other senders ignored.
+
+## Phase 17: buyer chat (central agent)
+`chat/agent.py` runs a tool-use loop (`prompts/chat_agent.md`) with `chat/tools.py`: read tools
+(`list_cases`, `get_case` — structured, no raw emails, incl. `allowed_actions` and
+`invite_candidates` — `get_ai_costs`) and `propose_*` tools that only create a proposal card
+(`chat/actions.py`: validated when proposed and again on Confirm; never approves or sends).
+Confirm runs the same workflow functions as the UI in a background job and posts "✓/✗" in the
+chat. History and proposals: `runtime/chat.json` (`chat/store.py`). Focus = the case page open.
+API: `/api/chat`, `/api/chat/proposals/<id>/confirm|cancel`; UI: right-hand panel.

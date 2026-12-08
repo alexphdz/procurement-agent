@@ -58,8 +58,11 @@ def main() -> None:
     )
     note = case.change_requests[-1].note
     check(
-        "quantity change is not applied and explained",
-        case.current_rfq.items[0].quantity == 40 and "correct the request" in note.lower(),
+        "quantity change is not applied and explained; earlier changes kept",
+        case.current_rfq.items[0].quantity == 40
+        and "correct the request" in note.lower()
+        and "EN 455" in case.current_rfq.message_body
+        and removed not in case.current_rfq.supplier_ids,
         f"qty={case.current_rfq.items[0].quantity} · agent: {note}",
     )
 

@@ -33,17 +33,7 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Purchase requests by email ✅ 2026-12-08**: allowed requesters, replies recognized, `procure reprocess`.
 - **Real email (test phase) ✅ 2026-12-08**: Mailgun on `quoly.app` (shared with Quoly, addresses prefixed `pa-`), sending via API, a forwarding rule `pa-*@quoly.app` → signed webhook (FastAPI) through a tunnel, per-RFQ reply address with a random token, recipient allowlist, Message-Id dedup. Setup guide: `docs/email-setup.md`.
 - **Attach an RFQ document** (PDF) to RFQ emails; PO documents are already attached.
-- **Buyer chat with the central agent** (after "invite more suppliers" and "reject with feedback"):
-  one chat with one agent that knows every case. From the board: questions across cases (what is
-  pending, who has not replied, AI spend; read-only) and actions on a case it names and confirms
-  first. Inside a case: the chat is focused on that case automatically (can be unfocused).
-  Rules: actions are always on one case and only the tools allowed in its state; it never
-  approves or sends (human buttons); everything goes to the case timeline. It reuses the tested
-  actions as tools (invite suppliers, redraft with comments, explain the comparison).
-  Long work never blocks the chat: the chat agent only talks and delegates. An action starts a
-  background job (same jobs as the buyer UI, one at a time per case via the case lock, cases in
-  parallel) and the chat answers at once; when the job ends the agent posts the result in the
-  chat (and the board updates). Asking about a case that is working returns its current step.
+- **Buyer chat ✅ 2026-12-08**: one central agent, focus on the open case, read tools + proposals confirmed by the buyer, background jobs report back. Next: relax confirmation for harmless actions, streaming, more tools (follow-ups, deadlines).
 - **Approval stamp on documents**: print "approved by, date, verification code (content hash)" on
   the PO and on the comparison after the choice; formal e-signature later, per customer needs.
 - **Questions to the requester ✅ 2026-12-08**: drafted on CLARIFY, approved by the buyer, answer by email unblocks the case.

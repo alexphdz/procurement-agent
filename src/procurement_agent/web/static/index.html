@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Procurement agent</title>
-  <link rel="stylesheet" href="/app/static/app.css?v=6">
+  <link rel="stylesheet" href="/app/static/app.css?v=9">
 </head>
 <body>
   <header class="topbar">
@@ -13,10 +13,22 @@
     <span id="mode" class="badge"></span>
     <span class="spacer"></span>
     <span id="ai-cost" class="muted small"></span>
+    <button id="chat-toggle" class="btn">💬 Chat</button>
     <button id="new-request" class="btn primary">+ New request</button>
   </header>
 
   <main id="view"></main>
+
+  <aside id="chat" class="chat" hidden>
+    <div class="chat-head"><b>Assistant</b><span id="chat-focus"></span><span class="spacer"></span>
+      <button class="btn small-btn" id="chat-close" title="Close">✕</button></div>
+    <div id="chat-log" class="chat-log"></div>
+    <div id="chat-thinking" class="chat-thinking" hidden><span class="dot"></span> The agent is thinking…</div>
+    <form id="chat-form" class="chat-form">
+      <textarea id="chat-input" rows="2" placeholder="Ask about your cases or ask for an action…"></textarea>
+      <button class="btn primary" type="submit">Send</button>
+    </form>
+  </aside>
 
   <dialog id="request-dialog">
     <form id="request-form" method="dialog">
@@ -38,6 +50,6 @@
   </dialog>
 
   <div id="toasts"></div>
-  <script src="/app/static/app.js?v=6"></script>
+  <script src="/app/static/app.js?v=9"></script>
 </body>
 </html>

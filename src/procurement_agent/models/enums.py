@@ -17,6 +17,7 @@ class Unit(StrEnum):
     ROLL = "ROLL"
     KIT = "KIT"
     BOX = "BOX"
+    PAIR = "PAIR"
     LICENSE = "LICENSE"
     TRIP = "TRIP"
     SAMPLE = "SAMPLE"

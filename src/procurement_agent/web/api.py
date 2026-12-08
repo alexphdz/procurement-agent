@@ -61,6 +61,11 @@ class Comment(BaseModel):
     comment: str = ""
 
 
+class ChatInput(BaseModel):
+    text: str
+    focus: str | None = None
+
+
 class Recipient(BaseModel):
     to: str | None = None
 
@@ -510,6 +515,82 @@ def install(
         store, config = get_store(), get_config()
         _gate(lambda: reject(load(store, case_id), buyer(config), store, body.reason))
         return {"status": "rejected"}
+
+    # --- Chat with the central agent (Phase 17) -----------------------------------------------
+
+    @api.get("/chat")
+    def chat_history() -> dict[str, Any]:
+        from procurement_agent.chat.store import ChatStore
+
+        chat = ChatStore(get_store())
+        return {
+            "messages": [m.model_dump(mode="json") for m in chat.messages(80)],
+            "thinking": chat.thinking(),
+        }
+
+    @api.post("/chat")
+    def chat_send(body: ChatInput, background: BackgroundTasks) -> dict[str, str]:
+        """The answer is prepared in the background; the page polls the history."""
+        from procurement_agent.chat.agent import run_chat_turn
+        from procurement_agent.chat.store import ChatStore
+
+        store, config = get_store(), get_config()
+        chat = ChatStore(store)
+        if not body.text.strip():
+            raise HTTPException(400, "Write a message")
+        if chat.thinking():
+            raise HTTPException(409, "The agent is still answering your previous message")
+        chat.set_thinking(True)
+
+        def answer() -> None:
+            try:
+                run_chat_turn(
+                    body.text.strip(), body.focus or None, get_llm(), store, config, today()
+                )
+            except Exception as error:  # shown in the chat, never lost
+                chat.add("system", f"✗ The agent could not answer: {str(error)[:200]}")
+            finally:
+                chat.set_thinking(False)
+
+        background.add_task(answer)
+        return {"status": "thinking"}
+
+    @api.post("/chat/proposals/{proposal_id}/confirm")
+    def chat_confirm(proposal_id: str, background: BackgroundTasks) -> dict[str, str]:
+        from procurement_agent.chat.actions import confirm_proposal, run_proposal
+        from procurement_agent.chat.store import ChatStore
+
+        store, config = get_store(), get_config()
+        chat = ChatStore(store)
+        proposal = None
+
+        def confirm() -> None:
+            nonlocal proposal
+            proposal = confirm_proposal(proposal_id, chat, store)
+
+        _gate(confirm)
+        _background(
+            background,
+            store,
+            proposal.case_id,
+            f"Chat: {proposal.action.replace('_', ' ')}",
+            lambda job, t: run_proposal(
+                proposal_id, buyer(config), chat, store, config, get_llm(), today()
+            ),
+        )
+        return {"status": "running"}
+
+    @api.post("/chat/proposals/{proposal_id}/cancel")
+    def chat_cancel(proposal_id: str) -> dict[str, str]:
+        from procurement_agent.chat.store import ChatStore
+        from procurement_agent.models.chat import ProposalStatus
+
+        chat = ChatStore(get_store())
+        proposal = chat.proposal(proposal_id)
+        if proposal is None or proposal.status != ProposalStatus.PENDING:
+            raise HTTPException(409, "This proposal is no longer pending")
+        chat.set_status(proposal_id, ProposalStatus.CANCELLED)
+        return {"status": "cancelled"}
 
     app.include_router(api)
 

@@ -34,6 +34,7 @@ UNIT_ALIASES: dict[str, Unit] = {
     **dict.fromkeys(["ROLL", "ROLLS", "ROLLO", "ROLLOS"], Unit.ROLL),
     **dict.fromkeys(["KIT", "KITS"], Unit.KIT),
     **dict.fromkeys(["BOX", "BOXES", "CAJA", "CAJAS"], Unit.BOX),
+    **dict.fromkeys(["PAIR", "PAIRS", "PR", "PRS", "PAR", "PARES"], Unit.PAIR),
     **dict.fromkeys(
         ["LICENSE", "LICENSES", "LICENCE", "LICENCES", "LICENCIA", "LICENCIAS"], Unit.LICENSE
     ),
