@@ -156,7 +156,7 @@ def send_rfq(
                 from_name=settings.buyer_display_name,
                 to=[effective_supplier_email(by_id[supplier_id], all_ids, settings)],
                 reply_to=reply_address(settings, token),
-                subject=rfq_subject(rfq),
+                subject=rfq_subject(rfq, by_id[supplier_id]),
                 text=render_rfq_body(rfq),
                 kind="rfq",
                 case_id=case.case_id,
@@ -205,8 +205,9 @@ def send_rfq(
     return paths
 
 
-def rfq_subject(rfq: Rfq) -> str:
-    return f"Request for Quotation {rfq.rfq_id}"
+def rfq_subject(rfq: Rfq, supplier: Supplier) -> str:
+    """Addressed to the supplier by name (also tells test inboxes apart)."""
+    return f"Request for Quotation {rfq.rfq_id} — {supplier.name}"
 
 
 def render_rfq_body(rfq: Rfq) -> str:
@@ -234,7 +235,7 @@ def render_rfq_body(rfq: Rfq) -> str:
 def render_rfq_message(rfq: Rfq, supplier: Supplier, to_address: str | None = None) -> str:
     """Preview of what a supplier receives (To, Subject, body)."""
     to = to_address or supplier.email
-    return f"To: {to}\nSubject: {rfq_subject(rfq)}\n\n{render_rfq_body(rfq)}"
+    return f"To: {to}\nSubject: {rfq_subject(rfq, supplier)}\n\n{render_rfq_body(rfq)}"
 
 
 def check_supplier_selection(supplier_ids: list[str], config: BuyerConfig) -> None:
