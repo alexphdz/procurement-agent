@@ -11,6 +11,7 @@ from procurement_agent.mail.inbound import handle_inbound, read_inbox
 from procurement_agent.mail.senders import record_sent_message_id
 from procurement_agent.models.extraction import ExtractedItem, ExtractedRequest
 from procurement_agent.models.follow_up import ExtractedFollowUp
+from procurement_agent.models.questions import QuestionsDraft
 from procurement_agent.models.rfq import CaseState
 from procurement_agent.store import CaseStore
 
@@ -60,6 +61,8 @@ class FakeLLM:
         ]
 
     def extract(self, system_prompt, user_text, output_model):
+        if output_model is QuestionsDraft:  # an incomplete request: questions drafted too
+            return QuestionsDraft(subject="Info", intro="Hola", closing="Gracias")
         self.extract_calls += 1
         self.last_text = user_text
         if output_model is ExtractedFollowUp:

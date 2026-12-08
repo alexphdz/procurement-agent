@@ -184,6 +184,18 @@ def _process(
         if result.mailbox == config.email.buyer_mailbox.casefold():
             _process_buyer_message(result, store, config, llm, on_case)
         return
+    from procurement_agent.workflow.questions import find_questions_case, receive_requester_answer
+
+    asked = find_questions_case(store, result.token)
+    if asked is not None:  # the requester answers our questions (Phase 16)
+        on_case(asked)
+        answer = receive_requester_answer(
+            result.payload, result.token, llm, store, config, result.payload.received_at.date()
+        )
+        result.status = "answer" if answer.applied else "rejected"
+        result.detail = f"Case {answer.case_id}: {answer.detail}"
+        _update_status(result)
+        return
     receipt = receive_quote_webhook(
         result.payload, llm, store, config, now=result.payload.received_at
     )

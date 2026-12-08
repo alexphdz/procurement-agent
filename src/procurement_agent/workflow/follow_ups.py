@@ -208,6 +208,11 @@ def apply_request_update(
     case.decision = decide_next_action(updated)
     _discard_rfq_work(case)
     store.save(case)
+    if case.decision.action == NextAction.CLARIFY:
+        from procurement_agent.workflow.pipeline import draft_questions_safely
+
+        draft_questions_safely(case, llm, store, config)
+        return "Request updated; information is still missing: new questions drafted."
     if case.decision.action != NextAction.RFQ:
         return f"Request updated; next action is now {case.decision.action}."
     try:

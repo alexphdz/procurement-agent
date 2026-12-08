@@ -64,6 +64,8 @@ def _continue_with_agent(
     on_step: Callable[[str], None] = lambda step: None,
     on_tool_call: Callable[[ToolCall], None] = lambda call: None,
 ) -> PipelineResult:
+    if case.decision.action == NextAction.CLARIFY:
+        draft_questions_safely(case, llm, store, config)
     if case.decision.action != NextAction.RFQ:
         return PipelineResult(case)
     on_step("agent")
@@ -78,3 +80,14 @@ def approve_and_send(case: Case, approver: str, store: CaseStore) -> list[Path]:
     """Human approval, then the system sends the exact approved content."""
     approve_rfq(case, approver, store)
     return send_rfq(case, store)
+
+
+def draft_questions_safely(case: Case, llm, store: CaseStore, config: BuyerConfig) -> None:
+    """Draft the questions to the requester; a failure is recorded, never blocks the case."""
+    from procurement_agent.tools.rfq import save_with_audit
+    from procurement_agent.workflow.questions import draft_questions
+
+    try:
+        draft_questions(case, llm, store, config)
+    except Exception as error:  # the buyer can still correct the request by hand
+        save_with_audit(case, store, "system", "questions_draft_failed", error=str(error)[:300])

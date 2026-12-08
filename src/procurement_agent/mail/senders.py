@@ -14,7 +14,11 @@ from pydantic import BaseModel, Field
 from procurement_agent.config import EmailMode, EmailSettings
 from procurement_agent.store import CaseStore
 
-OUTBOX_FOLDER = {"rfq": "RFQ", "po": "PO"}  # runtime/outbox/<RFQ|PO>-<case_id>/<supplier>.txt
+OUTBOX_FOLDER = {
+    "rfq": "RFQ",
+    "po": "PO",
+    "questions": "Q",
+}  # runtime/outbox/<RFQ|PO>-<case_id>/<supplier>.txt
 
 
 class EmailBlocked(RuntimeError):
@@ -32,7 +36,7 @@ class OutgoingEmail(BaseModel):
     reply_to: str | None = None
     subject: str
     text: str
-    kind: Literal["rfq", "po"]
+    kind: Literal["rfq", "po", "questions"]
     case_id: str
     supplier_id: str
     attachments: list[Path] = Field(default_factory=list)  # files sent with the email
@@ -94,11 +98,13 @@ class MailgunSender:
         return response.json().get("id", "")
 
 
-def check_allowed(recipients: list[str], settings: EmailSettings) -> None:
-    """Mailgun mode only: every recipient must be allowed (exact address, case-insensitive)."""
+def check_allowed(recipients: list[str], settings: EmailSettings, internal: bool = False) -> None:
+    """Mailgun mode only: every recipient must be allowed (exact address, case-insensitive).
+    `internal` (questions to a requester): our allowed requesters are allowed too."""
     if settings.mode != EmailMode.MAILGUN:
         return
-    allowed = {address.casefold() for address in settings.allowed_recipients}
+    addresses = [*settings.allowed_recipients, *(settings.allowed_requesters if internal else [])]
+    allowed = {a.casefold() for a in addresses if "@" in a}
     blocked = [r.casefold() for r in recipients if r.casefold() not in allowed]
     if blocked:
         raise EmailBlocked(f"Recipients not in allowed_recipients: {blocked}")
@@ -114,7 +120,7 @@ def deliver(
     a blocked or failed email is not recorded."""
     message_id = None
     if settings.mode == EmailMode.MAILGUN:
-        check_allowed(email.to, settings)
+        check_allowed(email.to, settings, internal=email.kind == "questions")
         message_id = (sender or MailgunSender.from_env()).send(email)
         record_sent_message_id(message_id, store)
     path = record_email(email, store)

@@ -21,7 +21,7 @@ from procurement_agent.config import BuyerConfig, EmailMode
 from procurement_agent.llm.client import LLM
 from procurement_agent.llm.usage import UsageLog, summarize
 from procurement_agent.mail.addresses import buyer_address
-from procurement_agent.models import InboundDocument
+from procurement_agent.models import InboundDocument, NextAction
 from procurement_agent.models.rfq import Case, ToolCall
 from procurement_agent.rules.follow_ups import BEFORE_RFQ_SENT
 from procurement_agent.store import CaseStore
@@ -59,6 +59,10 @@ class NewSupplier(BaseModel):
 
 class Comment(BaseModel):
     comment: str = ""
+
+
+class Recipient(BaseModel):
+    to: str | None = None
 
 
 class Invitation(BaseModel):
@@ -424,6 +428,36 @@ def install(
             ),
         )
         return {"status": "correcting"}
+
+    # --- Questions to the requester (Phase 16) ------------------------------------------------
+
+    @api.post("/cases/{case_id}/send-questions")
+    def questions_send(case_id: str, body: Recipient) -> dict[str, str]:
+        """The buyer's "Approve and send" of the questions (exact content approved)."""
+        from procurement_agent.workflow.questions import send_questions
+
+        store, config = get_store(), get_config()
+        _gate(
+            lambda: send_questions(load(store, case_id), buyer(config), store, config, to=body.to)
+        )
+        return {"status": "sent"}
+
+    @api.post("/cases/{case_id}/draft-questions")
+    def questions_draft(case_id: str, background: BackgroundTasks) -> dict[str, str]:
+        from procurement_agent.workflow.questions import draft_questions
+
+        store, config = get_store(), get_config()
+        case = load(store, case_id)
+        if case.decision.action != NextAction.CLARIFY:
+            raise HTTPException(409, "This case is not missing information")
+        _background(
+            background,
+            store,
+            case_id,
+            "Drafting the questions",
+            lambda job, t: draft_questions(store.load(case_id), get_llm(), store, config),
+        )
+        return {"status": "drafting"}
 
     @api.post("/cases/{case_id}/reject-rfq")
     def reject_rfq(case_id: str, body: Decision) -> dict[str, str]:

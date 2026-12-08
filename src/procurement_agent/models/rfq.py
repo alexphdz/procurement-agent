@@ -12,6 +12,7 @@ from procurement_agent.models.enums import Currency
 from procurement_agent.models.follow_up import ChangeRequest, FollowUpRecord
 from procurement_agent.models.inbound import InboundDocument
 from procurement_agent.models.purchase_order import PurchaseOrder, SupplierSelection, content_hash
+from procurement_agent.models.questions import RequesterQuestions
 from procurement_agent.models.quote import Quote
 from procurement_agent.models.request import (
     Incoterm,
@@ -123,10 +124,16 @@ class Case(StrictModel):
     request_history: list[PurchaseRequest] = Field(default_factory=list)
     # Phase 15: the buyer's requests for changes on RFQ/PO drafts.
     change_requests: list[ChangeRequest] = Field(default_factory=list)
+    # Phase 16: questions sent to the requester when the request is incomplete.
+    questions: list[RequesterQuestions] = Field(default_factory=list)
 
     @property
     def current_rfq(self) -> Rfq | None:
         return self.rfq_versions[-1] if self.rfq_versions else None
+
+    @property
+    def current_questions(self) -> RequesterQuestions | None:
+        return self.questions[-1] if self.questions else None
 
     @property
     def current_po(self) -> PurchaseOrder | None:

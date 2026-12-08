@@ -154,6 +154,17 @@ def card(case: Case, today: date, busy_label: str | None = None) -> dict[str, An
         title += f" + {len(items) - 1} more"
     text, attention = status(case, today, busy=busy_label is not None)
     action = ACTIONS.get(case.state)
+    questions = case.current_questions
+    if (
+        case.decision.action == NextAction.CLARIFY
+        and case.state == CaseState.INTAKE_DONE
+        and questions
+    ):
+        if questions.status == "DRAFT":  # Phase 16: the buyer approves the questions
+            text, attention = "Missing information: questions ready for your approval", False
+            action = ("send_questions", "Send questions to the requester")
+        elif questions.status == "SENT":
+            text, attention = f"Questions sent to {questions.to}: waiting for the answer", False
     received, invited = quotes_progress(case)
     return {
         "case_id": case.case_id,
@@ -233,6 +244,11 @@ _EVENTS = {
     "request_corrected": "Request corrected",
     "suppliers_invited": "More suppliers invited",
     "reception_reopened": "Quote reception reopened",
+    "questions_drafted": "Questions for the requester drafted",
+    "questions_sent": "Questions sent to the requester",
+    "questions_answered": "The requester answered",
+    "answer_rejected": "Answer from another sender ignored",
+    "questions_draft_failed": "Could not draft the questions",
 }
 
 

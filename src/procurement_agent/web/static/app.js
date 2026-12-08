@@ -307,6 +307,19 @@ function correctPanel(detail) {
       <span class="spacer"></span><button class="btn" data-do="correct-doc">Read the document</button></div></div>`;
 }
 
+// Phase 16: the questions to the requester, approved by the buyer (always) before sending.
+function questionsPanel(detail) {
+  const q = detail.case.questions[detail.case.questions.length - 1];
+  return `<div class="panel action-panel"><h2>Send questions to the requester</h2>
+    <p class="muted small">The request is missing information. Nothing is sent until you approve; the answer comes back to this case and the agent continues by itself.</p>
+    <dl class="facts"><dt>To</dt><dd>${q.to ? esc(q.to) : '<span style="color:var(--bad)">unknown — type the requester\'s email (saved for next time)</span>'}</dd>
+      <dt>Subject</dt><dd>${esc(q.subject)}</dd></dl>
+    ${q.to ? "" : '<input type="text" data-keep="q-to" placeholder="requester@company.com">'}
+    <pre class="message">${esc(q.body)}</pre>
+    <p class="error" id="action-error" hidden></p>
+    <div class="row end"><button class="btn primary" data-do="questions-send">Approve and send</button></div></div>`;
+}
+
 // What is happening now: the buyer's decision, the agent working, or a problem.
 function nowPanel(detail) {
   const card = detail.card;
@@ -316,6 +329,13 @@ function nowPanel(detail) {
   if (card.action === "approve_rfq") return approveRfqPanel(detail);
   if (card.action === "choose_supplier") return choosePanel(detail);
   if (card.action === "approve_po") return approvePoPanel(detail);
+  if (card.action === "send_questions") return questionsPanel(detail);
+  const asked = detail.case.questions?.[detail.case.questions.length - 1];
+  if (asked && asked.status === "SENT" && detail.can_correct) {
+    return `<div class="panel"><b>Questions sent to ${esc(asked.to)}</b> <span class="muted small">${day(asked.sent_at)} ${clock(asked.sent_at)}</span>
+      <div class="muted small" style="margin-top:4px">When they answer, the reply comes back to this case by itself and the agent continues. If they answer another way, paste it with <b>Correct the request</b>.</div>
+      <details style="margin-top:6px"><summary class="small muted">Email sent</summary><pre class="message">${esc(asked.body)}</pre></details></div>`;
+  }
   if (card.attention) {
     const reasons = detail.case.decision.reasons || [];
     const hint = detail.can_correct ? '<div class="small" style="margin-top:6px;color:var(--text)">When you have the answer, use <b>Correct the request</b> below (edit the data or paste the requester\'s reply).</div>' : "";
@@ -596,6 +616,10 @@ function bindActions(detail) {
   on("po-changes-confirm", (b) => {
     if (!text("po-changes")) return error("Write what should change");
     closeBox(); run(b, "request-po-changes", { comment: text("po-changes") }, "Rewriting the PO message");
+  });
+  on("questions-send", (b) => {
+    const to = view.querySelector('[data-keep="q-to"]')?.value.trim() || null;
+    run(b, "send-questions", { to }, "Questions sent to the requester");
   });
   on("po-another", (b) => run(b, "choose-another-supplier", {}, "Back to the comparison: choose another supplier"));
 
