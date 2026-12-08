@@ -417,6 +417,9 @@ def cmd_inbox(args: argparse.Namespace) -> None:
             f"from {payload['from_email']} to {payload.get('recipient') or payload['to']}"
         )
         print(f"    {payload['subject']}" + (f"  — {record['detail']}" if record["detail"] else ""))
+        for attachment in payload.get("attachments", []):
+            state = attachment.get("note") or f"read, {len(attachment.get('text', ''))} chars"
+            print(f"    📎 {attachment['name']} ({state})")
 
 
 def cmd_delete(args: argparse.Namespace) -> None:

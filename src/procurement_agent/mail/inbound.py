@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from email.utils import parseaddr
@@ -16,6 +17,7 @@ from pathlib import Path
 from procurement_agent.config import BuyerConfig
 from procurement_agent.llm.client import LLM
 from procurement_agent.mail.addresses import base_address, parse_recipient
+from procurement_agent.mail.attachments import RawAttachment, build_attachments
 from procurement_agent.models import InboundDocument, SourceFormat
 from procurement_agent.models.quote import Attachment, WebhookPayload
 from procurement_agent.store import CaseStore
@@ -91,12 +93,15 @@ def inbox_dir(store: CaseStore, mailbox: str) -> Path:
     return store.root / "inbox" / mailbox
 
 
+def _message_key(payload: WebhookPayload) -> str:
+    return _safe(payload.message_id or f"{payload.received_at.timestamp()}-{payload.from_email}")
+
+
 def store_inbound(payload: WebhookPayload, mailbox: str, store: CaseStore) -> Path | None:
     """Save the message in the mailbox's inbox. Same Message-Id already stored → None."""
     folder = inbox_dir(store, mailbox)
     folder.mkdir(parents=True, exist_ok=True)
-    key = payload.message_id or f"{payload.received_at.timestamp()}-{payload.from_email}"
-    path = folder / f"{_safe(key)}.json"
+    path = folder / f"{_message_key(payload)}.json"
     if path.exists():
         return None
     record = {"status": "stored", "detail": "", "payload": payload.model_dump(mode="json")}
@@ -119,14 +124,25 @@ def read_inbox(store: CaseStore, mailbox: str | None = None) -> list[dict]:
 
 
 def accept_inbound(
-    form: dict, store: CaseStore, config: BuyerConfig, now: datetime
+    form: dict,
+    store: CaseStore,
+    config: BuyerConfig,
+    now: datetime,
+    collect_attachments: Callable[[], list[RawAttachment]] | None = None,
 ) -> InboundResult:
-    """The fast part (no LLM): route, dedup, store. Signature is checked by the caller."""
+    """The fast part (no LLM): route, dedup, attachments, store. Signature is checked by the
+    caller. Attachments are collected (downloaded) only for our, non-duplicate messages."""
     payload = payload_from_mailgun_form(form, now)
     parsed = parse_recipient(payload.recipient or "", config.email)
     if parsed is None:
         return InboundResult("ignored_not_ours", "Recipient is not one of our addresses")
     mailbox, token = parsed
+    if (inbox_dir(store, mailbox) / f"{_message_key(payload)}.json").exists():
+        return InboundResult("duplicate", f"Message {payload.message_id} already received")
+    if collect_attachments is not None:
+        folder = inbox_dir(store, mailbox) / "attachments" / _message_key(payload)
+        files = build_attachments(collect_attachments(), folder)
+        payload = payload.model_copy(update={"attachments": [*payload.attachments, *files]})
     path = store_inbound(payload, mailbox, store)
     if path is None:
         return InboundResult("duplicate", f"Message {payload.message_id} already received")
@@ -156,10 +172,15 @@ def process_inbound(result: InboundResult, store: CaseStore, config: BuyerConfig
 
 
 def handle_inbound(
-    form: dict, store: CaseStore, config: BuyerConfig, llm: LLM, now: datetime
+    form: dict,
+    store: CaseStore,
+    config: BuyerConfig,
+    llm: LLM,
+    now: datetime,
+    collect_attachments: Callable[[], list[RawAttachment]] | None = None,
 ) -> InboundResult:
     """accept + process in one call (CLI, tests). The server splits them (fast 200)."""
-    result = accept_inbound(form, store, config, now)
+    result = accept_inbound(form, store, config, now, collect_attachments)
     process_inbound(result, store, config, llm)
     return result
 
@@ -196,7 +217,12 @@ def document_from_payload(payload: WebhookPayload) -> InboundDocument:
     }
     if payload.message_id:
         headers["message_id"] = payload.message_id
-    text = "\n".join(f"{k.title()}: {v}" for k, v in headers.items() if k != "message_id")
+    if payload.attachments:
+        headers["attachments"] = ", ".join(
+            f"{a.name} ({a.note})" if a.note else a.name for a in payload.attachments
+        )
+    shown = ("from", "to", "subject", "date")
+    text = "\n".join(f"{k.title()}: {v}" for k, v in headers.items() if k in shown)
     text += f"\n\n{payload.body}"
     for attachment in payload.attachments:
         if attachment.text:

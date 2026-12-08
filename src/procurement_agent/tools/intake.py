@@ -49,9 +49,9 @@ def parse_inbound_message(path: Path) -> InboundDocument:
     elif source_format == SourceFormat.EML:
         text, metadata = _email_to_text(path.read_bytes())
     elif source_format == SourceFormat.PDF:
-        text = _pdf_to_text(path.read_bytes())
+        text = pdf_to_text(path.read_bytes())
     else:
-        text = _xlsx_to_text(path.read_bytes())
+        text = xlsx_to_text(path.read_bytes())
 
     if not text.strip():
         raise EmptyDocumentError(f"No text could be extracted from {path.name}")
@@ -60,12 +60,12 @@ def parse_inbound_message(path: Path) -> InboundDocument:
     )
 
 
-def _pdf_to_text(data: bytes) -> str:
+def pdf_to_text(data: bytes) -> str:
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         return "\n".join(page.extract_text() or "" for page in pdf.pages)
 
 
-def _xlsx_to_text(data: bytes) -> str:
+def xlsx_to_text(data: bytes) -> str:
     """One line per non-empty row, cells joined with ' | '. Keeps label/value pairs together."""
     workbook = openpyxl.load_workbook(io.BytesIO(data), data_only=True, read_only=True)
     lines = []
@@ -94,7 +94,7 @@ def _email_to_text(data: bytes) -> tuple[str, dict[str, str]]:
         attachments.append(name)
         if attachment.get_content_type() == "application/pdf":
             parts.append(f"\n--- Attachment: {name} ---")
-            parts.append(_pdf_to_text(attachment.get_payload(decode=True)))
+            parts.append(pdf_to_text(attachment.get_payload(decode=True)))
     if attachments:
         metadata["attachments"] = ", ".join(attachments)
     return "\n".join(parts), metadata

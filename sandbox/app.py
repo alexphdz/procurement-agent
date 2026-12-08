@@ -203,7 +203,7 @@ def render_received(case: Case) -> None:
     doc = case.inbound
     box = stage("1. Received", key="received")
     box.markdown(f"📄 `{doc.file_name}` · format **{doc.source_format}**")
-    for field in ("from", "to", "date", "subject"):
+    for field in ("from", "to", "date", "subject", "attachments"):
         if field in doc.metadata:
             box.markdown(f"**{field.title()}:** {doc.metadata[field]}")
 
@@ -439,6 +439,12 @@ def render_quotes(case: Case) -> None:
         with box.expander(f"{names[supplier_id]} · {quote.status} · {flags}"):
             st.markdown("**📨 Email received**")
             st.code(f"Subject: {quote.payload.subject}\n\n{quote.payload.body}", language=None)
+            for attachment in quote.payload.attachments:
+                state = attachment.note or "read"
+                st.markdown(f"📎 **{attachment.name}** · {attachment.content_type} · {state}")
+                if attachment.text:
+                    with st.expander(f"Text read from {attachment.name}"):
+                        st.code(attachment.text, language=None)
             st.markdown(f"**Read by {model_name()}**")
             st.dataframe(
                 [

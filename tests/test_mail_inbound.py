@@ -32,6 +32,7 @@ class FakeLLM:
 
     def extract(self, system_prompt, user_text, output_model):
         self.calls += 1
+        self.last_text = user_text
         return ExtractedQuote(
             items=[
                 ExtractedQuotedItem(
@@ -256,3 +257,76 @@ def test_duplicate_message_id_is_processed_once(client, store, config, sent_case
 
 def test_health(client):
     assert client.get("/health").json() == {"status": "ok"}
+
+
+# --- Attachments (Phase 8) ---------------------------------------------------------------------
+
+
+def _supplier_reply_form(config):
+    inbox = _supplier_inbox(config, "SUP-026")
+    base_sender = inbox.split("+")[0] + "@" + inbox.split("@")[1]
+    return _form(
+        f"pa-alexis+{TOKEN_026}@quoly.app",
+        sender=base_sender,
+        **{"body-plain": "Please find our quote attached."},
+    )
+
+
+def test_quote_in_a_pdf_attachment_is_read(client, store, config, sent_case):
+    from test_parse_inbound import _minimal_pdf
+
+    pdf = _minimal_pdf("Nitrile gloves 245 MXN per box")
+    response = client.post(
+        "/webhooks/mailgun/inbound",
+        data=_supplier_reply_form(config),
+        files={"attachment-1": ("quote.pdf", pdf, "application/pdf")},
+    )
+    assert response.status_code == 200
+    assert "Nitrile gloves 245 MXN per box" in client.llm.last_text  # sent to the extractor
+    quote = store.load("PR-26-9001").quotes[0]
+    assert quote.payload.attachments[0].name == "quote.pdf"
+    saved = list((store.root / "inbox" / "pa-alexis" / "attachments").rglob("quote.pdf"))
+    assert saved and saved[0].read_bytes() == pdf
+
+
+def test_store_message_attachments_are_downloaded(client, store, config, sent_case, monkeypatch):
+    import json
+
+    import httpx
+    from test_parse_inbound import _minimal_pdf
+
+    from procurement_agent.mail.attachments import MailgunFetcher
+
+    pdf = _minimal_pdf("Gloves 238 MXN")
+    fetcher = MailgunFetcher(
+        "key",
+        client=httpx.Client(
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, content=pdf))
+        ),
+    )
+    monkeypatch.setattr(MailgunFetcher, "from_env", classmethod(lambda cls: fetcher))
+    listing = [
+        {
+            "url": "https://storage.mailgun.net/v3/x/attachments/0",
+            "name": "quote.pdf",
+            "content-type": "application/pdf",
+            "size": len(pdf),
+        }
+    ]
+    form = _supplier_reply_form(config) | {"attachments": json.dumps(listing)}
+    assert _post(client, form).status_code == 200
+    assert "Gloves 238 MXN" in client.llm.last_text
+
+
+def test_messages_for_others_never_download_attachments(client, store, monkeypatch):
+    import json
+
+    from procurement_agent.mail.attachments import MailgunFetcher
+
+    def boom(cls):
+        raise AssertionError("must not download")
+
+    monkeypatch.setattr(MailgunFetcher, "from_env", classmethod(boom))
+    listing = [{"url": "https://x/0", "name": "a.pdf", "content-type": "application/pdf"}]
+    form = _form("rfq-qa-1@quoly.app") | {"attachments": json.dumps(listing)}
+    assert _post(client, form).json()["status"] == "ignored_not_ours"

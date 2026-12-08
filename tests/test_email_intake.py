@@ -167,3 +167,25 @@ def test_a_message_can_be_reprocessed_after_allowing_its_sender(store):
     assert store.load("PR-26-9101").state == CaseState.RFQ_PENDING_APPROVAL
     with pytest.raises(ValueError, match="only"):
         reprocess_message(form["Message-Id"], store, allowed, FakeLLM())  # already a request
+
+
+def test_request_in_an_xlsx_attachment_reaches_the_intake(store):
+    import io
+
+    import openpyxl
+
+    from procurement_agent.mail.attachments import RawAttachment
+
+    book = openpyxl.Workbook()
+    book.active.append(["Item", "Quantity"])
+    book.active.append(["Safety glasses", 30])
+    buffer = io.BytesIO()
+    book.save(buffer)
+    xlsx = RawAttachment("request.xlsx", "application/octet-stream", buffer.getvalue())
+
+    llm = FakeLLM()
+    form = _form(**{"body-plain": "See the attached request."})
+    result = handle_inbound(form, store, _config(), llm, NOW, collect_attachments=lambda: [xlsx])
+    assert result.status == "request"
+    assert "Safety glasses | 30" in llm.last_text  # attachment text went to extraction
+    assert "Safety glasses | 30" in store.load("PR-26-9101").inbound.text

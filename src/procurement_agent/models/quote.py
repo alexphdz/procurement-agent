@@ -12,7 +12,9 @@ from procurement_agent.models.request import Incoterm, NonEmptyStr, StrictModel
 class Attachment(StrictModel):
     name: str = NonEmptyStr
     content_type: str = "text/plain"
-    text: str = ""  # extracted text of the attachment
+    text: str = ""  # extracted text of the attachment ("" when not readable)
+    size: int = 0  # bytes
+    note: str | None = None  # why it was not read (unsupported, too large, download failed…)
 
 
 class WebhookPayload(StrictModel):

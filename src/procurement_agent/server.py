@@ -14,6 +14,12 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 
 from procurement_agent.config import BuyerConfig, load_buyer_config
 from procurement_agent.llm.client import LLM
+from procurement_agent.mail.attachments import (
+    MailgunFetcher,
+    RawAttachment,
+    from_multipart,
+    from_store_notification,
+)
 from procurement_agent.mail.inbound import (
     InvalidSignature,
     accept_inbound,
@@ -66,7 +72,20 @@ def create_app(
         except InvalidSignature as error:
             raise HTTPException(status_code=403, detail=str(error)) from error
 
-        result = accept_inbound(fields, case_store, cfg, now)
+        files = [
+            (value.filename or "attachment", value.content_type or "", await value.read())
+            for _, value in form.multi_items()
+            if hasattr(value, "read")  # forward(): attachment-1..N as files
+        ]
+        listing = fields.get("attachments", "")  # Store message: JSON list of URLs
+
+        def collect() -> list[RawAttachment]:
+            raws = from_multipart(files)
+            if listing:
+                raws += from_store_notification(listing, MailgunFetcher.from_env())
+            return raws
+
+        result = accept_inbound(fields, case_store, cfg, now, collect)
         if result.status == "stored":
             background.add_task(process_inbound, result, case_store, cfg, get_llm())
         return {"status": result.status, "detail": result.detail}
