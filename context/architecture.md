@@ -223,3 +223,12 @@ Records: `Case.change_requests`. `workflow/corrections.py`: the buyer corrects t
 the RFQ is sent — typed edits validated by code (`check_correction`) or a corrected document read as
 a follow-up of the case; answered spec gaps are removed (`resolve_gaps`); marking the requisition
 APPROVED needs an evidence note. Both reuse `apply_request_update` (back to the analysis, redraft).
+
+## Phase 16: questions to the requester
+`workflow/questions.py`: a CLARIFY case gets questions drafted automatically (pipeline and after a
+correction that still leaves gaps): code lists missing fields and open spec gaps
+(`questions_needed`); the LLM (`prompts/requester_questions.md`) writes greeting/closing and
+phrases each item (same count, retried once, else the original list). Requester email: request
+email sender, else `runtime/requesters.json`, else typed by the buyer. `send_questions` = the
+buyer's approval (hash) + email with a reply token (`Case.questions`). Inbound: a reply to that
+token from the requester is applied with `correct_request_from_document`; other senders ignored.

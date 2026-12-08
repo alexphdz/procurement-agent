@@ -23,7 +23,6 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 
 ## Backlog (outside the pre-MVP for now)
 - **Request follow-ups**: corrections (e.g. C002 quantity 5000 → 6000) and duplicates (e.g. C029 resend). Detect by `request_id` and update/ignore.
-- **Questions to the requester**: send the `CLARIFY` questions by email to the requester (today the buyer pastes the answer with "Correct the request").
 - **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
 - **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
 - **Corrections and duplicates ✅ 2026-12-08**: follow-up messages update the case before the RFQ is sent, alert the buyer after; eval 4/4.
@@ -47,6 +46,8 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
   chat (and the board updates). Asking about a case that is working returns its current step.
 - **Approval stamp on documents**: print "approved by, date, verification code (content hash)" on
   the PO and on the comparison after the choice; formal e-signature later, per customer needs.
+- **Questions to the requester ✅ 2026-12-08**: drafted on CLARIFY, approved by the buyer, answer by email unblocks the case.
+- **Weak supplier coverage warning**: tell the buyer when no supplier really covers the category (e.g. pumps fell back to MRO suppliers).
 - **Request changes + correct the request ✅ 2026-12-08**: comment → agent redrafts (RFQ) / message rewritten (PO); buyer corrects the request until the RFQ is sent; spec gaps answered unblock CLARIFY.
 - **Invite more suppliers ✅ 2026-12-08**: same RFQ to more suppliers (database or typed by hand), reception reopens.
 - **Draft PO download ✅ 2026-12-08**: watermarked draft in the configured formats before approval.
