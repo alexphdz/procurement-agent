@@ -42,7 +42,8 @@ def _payload(**overrides) -> WebhookPayload:
         "from_email": "mayoreo@ferrecentral.example",
         "to": "purchasing@demo-manufacturing.example",
         "subject": "RE: Request for Quotation RFQ-PR-1",
-        "body": "Our prices...",
+        # Every figure the tests quote is written here (prices must be grounded in the text).
+        "body": "Gloves 250 per box; glasses 1200 per 10 (120 each), or 2.5 each. Freight 300.",
         "received_at": datetime(2026, 12, 6, 10, tzinfo=UTC),
     }
     return WebhookPayload.model_validate({**data, **overrides})

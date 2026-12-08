@@ -71,7 +71,7 @@ def _payload(sender=SUP_026, subject="RE: Request for Quotation RFQ-PR-26-9001",
         "from_email": sender,
         "to": "purchasing@demo-manufacturing.example",
         "subject": subject,
-        "body": "Precio guantes $250 por caja, lentes $1,200 por 10 piezas.",
+        "body": "Precio guantes $250 por caja, lentes $1,200 por 10 piezas. Flete $300.",
         "received_at": DAY_6,
     }
     return WebhookPayload.model_validate({**data, **overrides})

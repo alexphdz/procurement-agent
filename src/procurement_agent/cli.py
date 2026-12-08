@@ -43,6 +43,8 @@ def _print_case(case: Case) -> None:
         print(f"Missing:     {', '.join(request.missing_fields)}")
     if request.spec_gaps:
         print(f"Spec gaps:   {'; '.join(request.spec_gaps)}   (blocking)")
+    for flag in request.security_flags:
+        print(f"Security:    ⚠ {flag}")
     if request.spec_suggestions:
         print(f"Suggestions: {'; '.join(request.spec_suggestions)}   (advisory)")
     if case.agent_trajectory:

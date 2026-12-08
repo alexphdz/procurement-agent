@@ -18,6 +18,7 @@ EXCLUDING_FLAGS = {
     QuoteFlag.UNIT_MISMATCH,
     QuoteFlag.INCOMPLETE,
     QuoteFlag.EXPIRED,
+    QuoteFlag.UNGROUNDED_VALUE,  # a figure the supplier did not write cannot be ranked
 }
 
 

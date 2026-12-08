@@ -103,7 +103,7 @@ def _compared_case(store, sup_026=("250", "MXN"), sup_029=("240", "MXN")) -> Cas
             from_email=sender,
             to="purchasing@demo.example",
             subject="RE: RFQ-PR-26-9001",
-            body="quote",
+            body=f"Precio {llm.quotes[sender][0]} por caja, flete 300.",  # grounded in the text
             received_at=datetime(2026, 12, 6, 10, tzinfo=UTC),
         )
         receive_quote_webhook(payload, llm, store, config)

@@ -246,6 +246,8 @@ def render_extracted(case: Case) -> None:
         hide_index=True,
         width="stretch",
     )
+    for flag in request.security_flags:
+        box.error(f"⚠ Security check: {flag}")
     if request.missing_fields:
         box.error("Missing: " + ", ".join(request.missing_fields))
     for gap in request.spec_gaps:

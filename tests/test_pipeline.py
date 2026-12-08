@@ -66,7 +66,7 @@ AGENT_TURNS = [
 @pytest.fixture
 def request_file(tmp_path):
     path = tmp_path / "request.txt"
-    path.write_text("Need gloves", encoding="utf-8")
+    path.write_text("Need 40 boxes of gloves", encoding="utf-8")
     return path
 
 

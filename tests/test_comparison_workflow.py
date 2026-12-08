@@ -81,7 +81,7 @@ def _receive(store, sender, config=None, **llm):
         from_email=sender,
         to="purchasing@demo.example",
         subject="RE: Request for Quotation RFQ-PR-26-9001",
-        body="quote",
+        body=f"Our price: {llm.get('price', '250')} per box.",  # grounded in the text
         received_at=datetime(2026, 12, 6, 10, tzinfo=UTC),
     )
     return receive_quote_webhook(payload, FakeLLM(**llm), store, config or load_buyer_config())

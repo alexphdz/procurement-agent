@@ -59,6 +59,8 @@ class PurchaseRequest(StrictModel):
     spec_gaps: list[str] = Field(default_factory=list)
     # LLM's advice on what a supplier may ask. NON-BLOCKING: shown to the buyer at RFQ review.
     spec_suggestions: list[str] = Field(default_factory=list)
+    # Code checks on the source text: injection markers, values dropped for not being written.
+    security_flags: list[str] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod

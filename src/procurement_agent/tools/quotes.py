@@ -19,6 +19,7 @@ from procurement_agent.models.quote import (
 from procurement_agent.models.quote_extraction import ExtractedQuote
 from procurement_agent.models.request import Incoterm
 from procurement_agent.models.rfq import Case, CaseState, Rfq
+from procurement_agent.rules.guards import clean_for_prompt
 from procurement_agent.rules.parsing import blank_to_none, parse_date, parse_int, parse_number
 from procurement_agent.rules.units import normalize_unit
 from procurement_agent.store import CaseStore
@@ -118,10 +119,13 @@ def _user_text(payload: WebhookPayload, rfq: Rfq) -> str:
     attachments = "".join(
         f"\n\n--- Attachment {a.name} ---\n{a.text}" for a in payload.attachments if a.text
     )
+    message = (
+        f"From: {payload.from_email}\nSubject: {payload.subject}\n\n{payload.body}{attachments}"
+    )
     return (
         f"RFQ {rfq.rfq_id} items:\n{items}\n\n"
-        f"Supplier message\nFrom: {payload.from_email}\nSubject: {payload.subject}\n\n"
-        f"{payload.body}{attachments}"
+        f"Supplier message:\n<untrusted_document>\n{clean_for_prompt(message, 60_000)}\n"
+        "</untrusted_document>"
     )
 
 

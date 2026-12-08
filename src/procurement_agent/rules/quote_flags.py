@@ -5,6 +5,7 @@ import re
 
 from procurement_agent.models.quote import Quote, QuoteFlag, QuoteIssue, QuoteStatus
 from procurement_agent.models.rfq import Rfq
+from procurement_agent.rules.guards import find_injection_markers, number_in_text
 
 
 def flag_quote(quote: Quote, rfq: Rfq) -> list[QuoteIssue]:
@@ -53,6 +54,32 @@ def flag_quote(quote: Quote, rfq: Rfq) -> list[QuoteIssue]:
             )
             break
 
+    source = quote_source_text(quote)
+    ungrounded = [
+        f"item {item.rfq_item} price {item.price:g}"
+        for item in quote.items
+        if item.price is not None and not number_in_text(item.price, source)
+    ] + [
+        f"{cost.kind.lower()} {cost.amount:g}"
+        for cost in quote.cost_lines
+        if not number_in_text(cost.amount, source)
+    ]
+    if ungrounded:
+        issues.append(
+            QuoteIssue(
+                flag=QuoteFlag.UNGROUNDED_VALUE,
+                detail="Not written in the email or attachments: " + "; ".join(ungrounded),
+            )
+        )
+    markers = find_injection_markers(source)
+    if markers:
+        issues.append(
+            QuoteIssue(
+                flag=QuoteFlag.SUSPICIOUS_CONTENT,
+                detail="Text addressed to the AI: " + ", ".join(markers),
+            )
+        )
+
     received = quote.received_at.date()
     if quote.valid_until is not None and quote.valid_until < received:
         issues.append(QuoteIssue(flag=QuoteFlag.EXPIRED, detail=f"Valid until {quote.valid_until}"))
@@ -64,6 +91,13 @@ def flag_quote(quote: Quote, rfq: Rfq) -> list[QuoteIssue]:
             )
         )
     return issues
+
+
+def quote_source_text(quote: Quote) -> str:
+    """Everything the supplier actually sent: subject, body and attachment text."""
+    parts = [quote.payload.subject, quote.payload.body]
+    parts += [attachment.text for attachment in quote.payload.attachments]
+    return "\n".join(parts)
 
 
 def _same_place(wanted: str, offered: str) -> bool:

@@ -22,6 +22,7 @@ from procurement_agent.mail.senders import (
 from procurement_agent.models import NextAction, Supplier, SupplierCategory
 from procurement_agent.models.request import Incoterm
 from procurement_agent.models.rfq import ApprovalDecision, AuditEvent, Case, CaseState, Rfq
+from procurement_agent.rules.guards import check_rfq_message
 from procurement_agent.store import CaseStore
 from procurement_agent.tools.suppliers import SupplierSearchResult, load_suppliers, search_suppliers
 
@@ -81,6 +82,12 @@ def draft_rfq(
 ) -> Rfq:
     """Agent tool `draft_rfq`. Builds the RFQ from the request + config. Re-drafting replaces it."""
     require_state(case, CaseState.RFQ_DRAFTING)
+    problems = check_rfq_message(message_body)
+    if problems:
+        raise RfqError(
+            f"RFQ message rejected: {', '.join(problems)}. Suppliers reply to the address set "
+            "by the system; write the message without links, addresses or phone numbers."
+        )
     not_searched = [s for s in supplier_ids if s not in case.searched_supplier_ids]
     if not_searched:
         raise RfqError(f"Suppliers not returned by search_suppliers: {not_searched}")

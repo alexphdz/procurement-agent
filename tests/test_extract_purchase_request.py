@@ -85,7 +85,8 @@ def test_blank_fields_become_none():
 
 
 def test_quantity_with_thousands_separator_is_parsed():
-    request = extract_purchase_request(DOC, FakeLLM(_extracted(items=[_item(quantity="6,000")])))
+    doc = DOC.model_copy(update={"text": "Please increase to 6,000 KG of refined sugar."})
+    request = extract_purchase_request(doc, FakeLLM(_extracted(items=[_item(quantity="6,000")])))
     assert request.items[0].quantity == 6000
 
 

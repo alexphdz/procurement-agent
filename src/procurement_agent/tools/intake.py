@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from procurement_agent.llm.client import LLM, LLMOutputError, load_prompt
 from procurement_agent.models import InboundDocument, LineItem, PurchaseRequest, SourceFormat
 from procurement_agent.models.extraction import ExtractedRequest
+from procurement_agent.rules.guards import clean_for_prompt, find_injection_markers, number_in_text
 from procurement_agent.rules.parsing import blank_to_none, parse_date, parse_number
 from procurement_agent.rules.units import normalize_unit
 
@@ -31,7 +32,8 @@ class ExtractionError(RuntimeError):
     """The LLM could not produce a valid request after the allowed attempts."""
 
 
-MAX_EXTRACTION_ATTEMPTS = 2  # 1 try + 1 retry; then fail loudly
+MAX_EXTRACTION_ATTEMPTS = 2
+MAX_DOCUMENT_CHARS = 60_000  # bounded text given to the model  # 1 try + 1 retry; then fail loudly
 
 
 def parse_inbound_message(path: Path) -> InboundDocument:
@@ -106,16 +108,35 @@ def extract_purchase_request(doc: InboundDocument, llm: LLM) -> PurchaseRequest:
     Invalid output is retried once, then raises ExtractionError. Never corrected silently.
     """
     system_prompt = load_prompt("extract_purchase_request")
-    user_text = f"Document ({doc.source_format}, file {doc.file_name}):\n\n{doc.text}"
+    user_text = (
+        f"Document ({doc.source_format}, file {doc.file_name}):\n"
+        f"<untrusted_document>\n{clean_for_prompt(doc.text, MAX_DOCUMENT_CHARS)}\n"
+        "</untrusted_document>"
+    )
 
     errors = []
     for _ in range(MAX_EXTRACTION_ATTEMPTS):
         try:
             extracted = llm.extract(system_prompt, user_text, ExtractedRequest)
-            return _to_purchase_request(extracted, doc.source_format)
+            return _ground(_to_purchase_request(extracted, doc.source_format), doc.text)
         except (LLMOutputError, ValidationError) as error:
             errors.append(error)
     raise ExtractionError(f"Extraction failed for {doc.file_name}: {errors[-1]}") from errors[-1]
+
+
+def _ground(request: PurchaseRequest, source: str) -> PurchaseRequest:
+    """Code checks on the source text: a quantity that is not written there is dropped (it becomes
+    missing → CLARIFY), and text addressed to the AI is flagged for the buyer."""
+    flags = [f"suspicious text: {marker}" for marker in find_injection_markers(source)]
+    items = []
+    for number, item in enumerate(request.items, start=1):
+        if item.quantity is not None and not number_in_text(item.quantity, source):
+            flags.append(
+                f"quantity of item {number} ({item.quantity:g}) is not written in the request"
+            )
+            item = item.model_copy(update={"quantity": None})
+        items.append(item)
+    return request.model_copy(update={"items": items, "security_flags": flags})
 
 
 def _to_purchase_request(
