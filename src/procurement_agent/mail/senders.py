@@ -1,6 +1,7 @@
 """Outgoing email: one path for every RFQ/PO email. Simulated mode only records it in the
 outbox; Mailgun mode also delivers it, and only to allowed recipients (test phase)."""
 
+import mimetypes
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,7 +9,7 @@ from typing import Literal, Protocol
 
 import httpx
 from dotenv import load_dotenv
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from procurement_agent.config import EmailMode, EmailSettings
 from procurement_agent.store import CaseStore
@@ -34,6 +35,7 @@ class OutgoingEmail(BaseModel):
     kind: Literal["rfq", "po"]
     case_id: str
     supplier_id: str
+    attachments: list[Path] = Field(default_factory=list)  # files sent with the email
 
     @property
     def from_header(self) -> str:
@@ -80,8 +82,12 @@ class MailgunSender:
         }
         if email.reply_to:
             data["h:Reply-To"] = email.reply_to
+        files = [("attachment", (a.name, a.read_bytes(), _mime(a))) for a in email.attachments]
         response = self.client.post(
-            f"{self.api_base}/v3/{self.domain}/messages", auth=("api", self.api_key), data=data
+            f"{self.api_base}/v3/{self.domain}/messages",
+            auth=("api", self.api_key),
+            data=data,
+            files=files or None,
         )
         if response.status_code >= 300:
             raise EmailSendError(f"Mailgun answered {response.status_code}: {response.text}")
@@ -122,5 +128,11 @@ def record_email(email: OutgoingEmail, store: CaseStore) -> Path:
     if email.reply_to:
         headers.append(f"Reply-To: {email.reply_to}")
     headers.append(f"Subject: {email.subject}")
+    if email.attachments:
+        headers.append(f"Attachments: {', '.join(a.name for a in email.attachments)}")
     path.write_text("\n".join(headers) + "\n\n" + email.text, encoding="utf-8")
     return path
+
+
+def _mime(path: Path) -> str:
+    return mimetypes.guess_type(path.name)[0] or "application/octet-stream"

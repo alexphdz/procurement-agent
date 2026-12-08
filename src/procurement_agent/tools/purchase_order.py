@@ -75,8 +75,8 @@ def send_purchase_order(
     case: Case, store: CaseStore, config: BuyerConfig, sender: EmailSender | None = None
 ) -> list[Path]:
     """Send the PO after approval. Refuses unless approved and unchanged since approval.
-    Sends the email from the buyer's address (Mailgun mode: allowed recipients only), records
-    it in the outbox, and writes the PO documents in the configured formats."""
+    Writes the PO documents (configured formats) and sends them attached, from the buyer's
+    address (Mailgun mode: allowed recipients only); the email is recorded in the outbox."""
     require_state(case, CaseState.PO_APPROVED)
     po = case.current_po
     if case.po_approval is None or case.po_approval.decision != ApprovalDecision.APPROVED:
@@ -87,6 +87,10 @@ def send_purchase_order(
     settings = config.email
     suppliers = load_suppliers()
     supplier = {s.id: s for s in suppliers}[po.supplier_id]
+    # The PO documents (configured formats) travel as attachments.
+    documents = write_purchase_order_documents(
+        po, config.purchase_order_formats, store.root / "reports" / case.case_id
+    )
     email = OutgoingEmail(
         from_address=buyer_address(settings),
         from_name=settings.buyer_display_name,
@@ -97,6 +101,7 @@ def send_purchase_order(
         kind="po",
         case_id=case.case_id,
         supplier_id=po.supplier_id,
+        attachments=documents,
     )
     try:
         result = deliver(email, settings, store, sender)
@@ -107,9 +112,6 @@ def send_purchase_order(
         save_with_audit(case, store, "system", "email_failed", error=str(error))
         raise RfqError(f"Sending failed, the PO stays approved: {error}") from error
 
-    documents = write_purchase_order_documents(
-        po, config.purchase_order_formats, store.root / "reports" / case.case_id
-    )
     case.state = CaseState.PO_SENT
     save_with_audit(
         case,

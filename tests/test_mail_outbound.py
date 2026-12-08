@@ -69,8 +69,35 @@ class FakeMailgun:
         client = httpx.Client(transport=httpx.MockTransport(self.handler))
         return MailgunSender("key-123", "quoly.app", "https://api.mailgun.net", client=client)
 
+    def _multipart(self, index: int):
+        from email.parser import BytesParser
+        from email.policy import default
+
+        request = self.requests[index]
+        header = f"Content-Type: {request.headers['content-type']}\r\n\r\n".encode()
+        return BytesParser(policy=default).parsebytes(header + request.content)
+
     def form(self, index: int = 0) -> dict[str, list[str]]:
-        return parse_qs(self.requests[index].content.decode())
+        request = self.requests[index]
+        if not request.headers["content-type"].startswith("multipart/"):
+            return parse_qs(request.content.decode())
+        fields: dict[str, list[str]] = {}
+        for part in self._multipart(index).iter_parts():
+            if part.get_filename() is None:
+                name = part.get_param("name", header="content-disposition")
+                value = part.get_payload(decode=True).decode("utf-8")  # httpx sends UTF-8
+                fields.setdefault(name, []).append(value)
+        return fields
+
+    def files(self, index: int = 0) -> list[tuple[str, bytes]]:
+        request = self.requests[index]
+        if not request.headers["content-type"].startswith("multipart/"):
+            return []
+        return [
+            (part.get_filename(), part.get_payload(decode=True))
+            for part in self._multipart(index).iter_parts()
+            if part.get_filename() is not None
+        ]
 
 
 def _approved_case(store, config) -> Case:
@@ -331,3 +358,32 @@ def test_blocked_po_is_not_sent(store):
     with pytest.raises(RfqError, match="blocked"):
         send_purchase_order(case, store, config, sender=mailgun.sender())
     assert mailgun.requests == [] and case.state == CaseState.PO_APPROVED
+
+
+def test_po_documents_are_attached_to_the_email(store):
+    config = _config("mailgun")
+    case = _po_case(store)
+    mailgun = FakeMailgun()
+    documents = send_purchase_order(case, store, config, sender=mailgun.sender())
+    files = mailgun.files()
+    assert [name for name, _ in files] == [p.name for p in documents] == ["PO-PR-26-9001.pdf"]
+    assert files[0][1].startswith(b"%PDF")
+    assert mailgun.form()["subject"] == ["Purchase Order PO-PR-26-9001"]  # fields still sent
+
+
+def test_every_configured_po_format_is_attached(store):
+    config = _config("mailgun")
+    config.purchase_order_formats[:] = ["PDF", "XLSX"]
+    mailgun = FakeMailgun()
+    send_purchase_order(_po_case(store), store, config, sender=mailgun.sender())
+    assert sorted(name for name, _ in mailgun.files()) == [
+        "PO-PR-26-9001.pdf",
+        "PO-PR-26-9001.xlsx",
+    ]
+
+
+def test_simulated_record_lists_the_attachments(store):
+    config = _config("simulated")
+    send_purchase_order(_po_case(store), store, config)
+    record = (store.outbox_dir / "PO-PR-26-9001" / "SUP-029.txt").read_text()
+    assert "Attachments: PO-PR-26-9001.pdf" in record
