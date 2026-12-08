@@ -15,7 +15,8 @@ from pathlib import Path
 
 from procurement_agent.config import BuyerConfig
 from procurement_agent.llm.client import LLM
-from procurement_agent.mail.addresses import parse_recipient
+from procurement_agent.mail.addresses import base_address, parse_recipient
+from procurement_agent.models import InboundDocument, SourceFormat
 from procurement_agent.models.quote import Attachment, WebhookPayload
 from procurement_agent.store import CaseStore
 
@@ -133,10 +134,15 @@ def accept_inbound(
 
 
 def process_inbound(result: InboundResult, store: CaseStore, config: BuyerConfig, llm: LLM) -> None:
-    """The slow part: a reply address (with token) goes to the quote workflow."""
+    """The slow part. A reply address (with token) goes to the quote workflow; a plain email to
+    the buyer address from an allowed requester starts the purchase-request pipeline."""
     from procurement_agent.workflow.quotes import receive_quote_webhook
 
-    if result.status != "stored" or result.token is None:
+    if result.status != "stored":
+        return
+    if result.token is None:
+        if result.mailbox == config.email.buyer_mailbox.casefold():
+            _process_buyer_message(result, store, config, llm)
         return
     receipt = receive_quote_webhook(
         result.payload, llm, store, config, now=result.payload.received_at
@@ -166,3 +172,75 @@ def _update_status(result: InboundResult) -> None:
 
 def _safe(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", text).strip("._")[:150] or "message"
+
+
+def is_allowed_requester(address: str, settings) -> bool:
+    """Exact address or whole domain ("@demo.com"), compared without +tags."""
+    sender = base_address(address)
+    for allowed in settings.allowed_requesters:
+        allowed = allowed.strip().casefold()
+        if allowed.startswith("@") and sender.endswith(allowed):
+            return True
+        if base_address(allowed) == sender:
+            return True
+    return False
+
+
+def document_from_payload(payload: WebhookPayload) -> InboundDocument:
+    """The email as a purchase request document: headers, body and text attachments."""
+    headers = {
+        "from": payload.from_email,
+        "to": payload.recipient or payload.to,
+        "subject": payload.subject,
+        "date": payload.received_at.isoformat(),
+    }
+    if payload.message_id:
+        headers["message_id"] = payload.message_id
+    text = "\n".join(f"{k.title()}: {v}" for k, v in headers.items() if k != "message_id")
+    text += f"\n\n{payload.body}"
+    for attachment in payload.attachments:
+        if attachment.text:
+            text += f"\n\n--- Attachment: {attachment.name} ---\n{attachment.text}"
+    return InboundDocument(
+        source_format=SourceFormat.EML,
+        file_name=f"email {payload.message_id or payload.received_at.isoformat()}",
+        text=text,
+        metadata=headers,
+    )
+
+
+def _process_buyer_message(
+    result: InboundResult, store: CaseStore, config: BuyerConfig, llm: LLM
+) -> None:
+    from procurement_agent.mail.senders import was_sent_by_us
+    from procurement_agent.workflow.intake import CaseExistsError
+    from procurement_agent.workflow.pipeline import run_document_pipeline
+
+    payload = result.payload
+    if was_sent_by_us(payload.in_reply_to, store):
+        result.status, result.detail = "reply", f"Reply to our email {payload.in_reply_to}"
+    elif not is_allowed_requester(payload.from_email, config.email):
+        result.status = "ignored_sender"
+        result.detail = f"{payload.from_email} is not an allowed requester"
+    else:
+        try:
+            outcome = run_document_pipeline(
+                document_from_payload(payload),
+                llm,
+                store,
+                config,
+                today=payload.received_at.date(),
+                source=f"email from {payload.from_email}",
+            )
+        except CaseExistsError as error:
+            result.status, result.detail = (
+                "duplicate_request",
+                f"Case {error.case_id} already exists",
+            )
+        else:
+            case = outcome.case
+            result.status = "request"
+            result.detail = f"Case {case.case_id}: {case.decision.action} → {case.state}"
+            if outcome.error:
+                result.detail += f" (agent: {outcome.error})"
+    _update_status(result)

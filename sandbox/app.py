@@ -679,9 +679,16 @@ with st.sidebar.expander(f"Inbox of {buyer_address(settings)}"):
     for message in reversed(messages[-20:]):
         payload = message["payload"]
         st.markdown(
-            f"**{payload['subject']}**  \n{payload['from_email']} · `{message.get('status', '')}`"
+            f"**{payload['subject']}**  \n{payload['from_email']} · "
+            f"`{message.get('status', '')}` {message.get('detail') or ''}"
         )
     st.button("🔄 Refresh inbox", key="refresh-inbox")
+with st.sidebar.expander("Cases (incl. requests received by email)"):
+    for listed in reversed(get_store().list_cases()[-15:]):
+        by_email = listed.inbound is not None and listed.inbound.file_name.startswith("email ")
+        label = f"{'📧 ' if by_email else ''}{listed.case_id} · {listed.state}"
+        if st.button(label, key=f"open-{listed.case_id}", width="stretch"):
+            st.session_state.case_id = listed.case_id
 choice = pick_request()
 if isinstance(choice, Path):
     with st.sidebar.expander("Preview"):

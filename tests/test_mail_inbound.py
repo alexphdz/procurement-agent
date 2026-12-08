@@ -193,7 +193,7 @@ def test_bad_signature_is_403_and_nothing_happens(client, store, sent_case, bad)
 
 
 def test_replayed_request_is_403(client, store, sent_case):
-    form = _form("pa-alexis@quoly.app")
+    form = _form("pa-alexis@quoly.app", sender="someone@else.example")  # stored, not processed
     assert _post(client, form).status_code == 200
     replay = dict(form, **{"Message-Id": "<another@mail.gmail.com>"})
     assert _post(client, replay).status_code == 403
@@ -211,7 +211,8 @@ def test_quoly_messages_are_ignored_and_not_stored(client, store, sent_case):
 
 
 def test_plain_buyer_address_is_stored_in_inbox_only(client, store, sent_case):
-    response = _post(client, _form("pa-alexis@quoly.app"))
+    # From a sender who is not an allowed requester: stored, never processed (see Phase 7).
+    response = _post(client, _form("pa-alexis@quoly.app", sender="someone@else.example"))
     assert response.status_code == 200
     assert len(_inbox_files(store)) == 1
     assert client.llm.calls == 0

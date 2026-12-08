@@ -9,12 +9,12 @@ from pathlib import Path
 from procurement_agent.agent.rfq_agent import AgentError, run_rfq_agent
 from procurement_agent.config import BuyerConfig
 from procurement_agent.llm.client import LLM, AgentLLM
-from procurement_agent.models import NextAction
+from procurement_agent.models import InboundDocument, NextAction
 from procurement_agent.models.rfq import Case, ToolCall
 from procurement_agent.store import CaseStore
 from procurement_agent.tools.rfq import send_rfq
 from procurement_agent.workflow.approvals import approve_rfq
-from procurement_agent.workflow.intake import intake_file
+from procurement_agent.workflow.intake import intake_document, intake_file
 
 
 @dataclass
@@ -35,6 +35,31 @@ def run_pipeline(
 ) -> PipelineResult:
     """Everything the agent does on its own for one request, up to the human approval gate."""
     case = intake_file(path, llm, store, replace=replace, on_step=on_step)
+    return _continue_with_agent(case, llm, store, config, today, on_step, on_tool_call)
+
+
+def run_document_pipeline(
+    doc: InboundDocument,
+    llm: LLM | AgentLLM,
+    store: CaseStore,
+    config: BuyerConfig,
+    today: date,
+    source: str = "",
+) -> PipelineResult:
+    """Same as run_pipeline, for a document that did not come from a file (an email)."""
+    case = intake_document(doc, llm, store, source=source)
+    return _continue_with_agent(case, llm, store, config, today)
+
+
+def _continue_with_agent(
+    case: Case,
+    llm: LLM | AgentLLM,
+    store: CaseStore,
+    config: BuyerConfig,
+    today: date,
+    on_step: Callable[[str], None] = lambda step: None,
+    on_tool_call: Callable[[ToolCall], None] = lambda call: None,
+) -> PipelineResult:
     if case.decision.action != NextAction.RFQ:
         return PipelineResult(case)
     on_step("agent")

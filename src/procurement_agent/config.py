@@ -39,6 +39,8 @@ class EmailSettings(StrictModel):
     buyer_display_name: str = NonEmptyStr
     # Test phase: real emails may only go to these addresses.
     allowed_recipients: list[str] = Field(default_factory=list)
+    # Who may start a purchase request by emailing the buyer address: addresses or "@domain".
+    allowed_requesters: list[str] = Field(default_factory=list)
     # Test phase: fictitious suppliers' emails are replaced by these inboxes (stable rule).
     test_supplier_inboxes: list[str] = Field(default_factory=list)
 

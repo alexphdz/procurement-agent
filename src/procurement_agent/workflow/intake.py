@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from procurement_agent.llm.client import LLM
-from procurement_agent.models import PurchaseRequest
+from procurement_agent.models import InboundDocument, PurchaseRequest
 from procurement_agent.models.rfq import AuditEvent, Case, utc_now
 from procurement_agent.rules.next_action import decide_next_action
 from procurement_agent.store import CaseNotFoundError, CaseStore
@@ -34,6 +34,19 @@ def intake_file(
     `on_step` reports progress ("parse", "extract", "decide", "store") to a UI."""
     on_step("parse")
     doc = parse_inbound_message(path)
+    return intake_document(doc, llm, store, case_id, replace, on_step, source=str(path))
+
+
+def intake_document(
+    doc: InboundDocument,
+    llm: LLM,
+    store: CaseStore,
+    case_id: str | None = None,
+    replace: bool = False,
+    on_step: Callable[[str], None] = lambda step: None,
+    source: str = "",
+) -> Case:
+    """Extract → decide → store, from an already-read document (a file or an email)."""
     on_step("extract")
     request = extract_purchase_request(doc, llm)
     on_step("decide")
@@ -59,7 +72,7 @@ def intake_file(
             actor="system",
             event="case_created",
             details={
-                "file": str(path),
+                "file": source,
                 "action": decision.action.value,
                 "reasons": decision.reasons,
             },

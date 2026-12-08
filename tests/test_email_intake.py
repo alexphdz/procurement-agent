@@ -1,0 +1,156 @@
+"""Phase 7: an email to the buyer address from an allowed requester starts the whole flow."""
+
+from datetime import UTC, datetime
+from itertools import count
+
+import pytest
+
+from procurement_agent.config import BuyerConfig, load_buyer_config
+from procurement_agent.llm.client import LLMTurn, ToolCallRequest
+from procurement_agent.mail.inbound import handle_inbound, read_inbox
+from procurement_agent.mail.senders import record_sent_message_id
+from procurement_agent.models.extraction import ExtractedItem, ExtractedRequest
+from procurement_agent.models.rfq import CaseState
+from procurement_agent.store import CaseStore
+
+_ids = count(1)
+NOW = datetime(2026, 12, 8, 10, tzinfo=UTC)
+
+
+def _config(**email) -> BuyerConfig:
+    data = load_buyer_config().model_dump(mode="json")
+    data["email"] |= {
+        "allowed_requesters": ["codeandalex@gmail.com", "@demo-manufacturing.example"]
+    }
+    data["email"] |= email
+    return BuyerConfig.model_validate(data)
+
+
+def _form(sender="codeandalex@gmail.com", recipient="pa-alexis@quoly.app", **extra):
+    return {
+        "recipient": recipient,
+        "sender": sender,
+        "from": f"Warehouse <{sender}>",
+        "subject": "Solicitud PR-26-9101 guantes",
+        "body-plain": "Necesitamos 40 cajas de guantes de nitrilo talla M para "
+        "Monterrey / Plant 02 antes del 2026-12-20. Aprobado. Centro de costo ALM-200.",
+        "Message-Id": f"<req-{next(_ids)}@mail.gmail.com>",
+        **extra,
+    }
+
+
+def _turn(name, **tool_input) -> LLMTurn:
+    call = ToolCallRequest(id=f"id-{name}", name=name, input=tool_input)
+    return LLMTurn(
+        content=[{"type": "tool_use", "id": call.id, "name": name, "input": tool_input}],
+        tool_calls=[call],
+        stop_reason="tool_use",
+    )
+
+
+class FakeLLM:
+    def __init__(self, request_id="PR-26-9101"):
+        self.request_id = request_id
+        self.extract_calls = 0
+        self.turns = [
+            _turn("search_suppliers", category="safety_ppe"),
+            _turn("draft_rfq", supplier_ids=["SUP-026", "SUP-029"], message_body="Estimados..."),
+            _turn("submit_rfq_for_approval"),
+        ]
+
+    def extract(self, system_prompt, user_text, output_model):
+        self.extract_calls += 1
+        self.last_text = user_text
+        return ExtractedRequest(
+            request_id=self.request_id,
+            requested_on="",
+            department="Warehouse",
+            requester="",
+            delivery_site="Monterrey / Plant 02",
+            cost_center="ALM-200",
+            requisition_approval="APPROVED",
+            priority="NORMAL",
+            business_reason="",
+            contract_reference="",
+            items=[
+                ExtractedItem(
+                    description="Nitrile gloves",
+                    quantity="40",
+                    unit_text="cajas",
+                    specifications="size M",
+                )
+            ],
+            required_by="2026-12-20",
+            spec_gaps=[],
+            spec_suggestions=[],
+        )
+
+    def run_turn(self, system_prompt, messages, tools):
+        return self.turns.pop(0) if self.turns else LLMTurn(content=[], text="Done.")
+
+
+@pytest.fixture
+def store(tmp_path):
+    return CaseStore(tmp_path)
+
+
+def _status(store):
+    return read_inbox(store, "pa-alexis")[-1]
+
+
+def test_request_from_allowed_sender_runs_until_the_approval_gate(store):
+    llm = FakeLLM()
+    result = handle_inbound(_form(), store, _config(), llm, NOW)
+    assert result.status == "request"
+    case = store.load("PR-26-9101")
+    assert case.state == CaseState.RFQ_PENDING_APPROVAL
+    assert "Necesitamos 40 cajas" in case.inbound.text  # the email is the inbound document
+    assert case.inbound.metadata["from"] == "codeandalex@gmail.com"
+    assert _status(store)["status"] == "request" and "PR-26-9101" in _status(store)["detail"]
+
+
+def test_whole_domain_can_be_allowed(store):
+    result = handle_inbound(
+        _form(sender="ana+wh@demo-manufacturing.example"), store, _config(), FakeLLM(), NOW
+    )
+    assert result.status == "request"
+
+
+def test_unknown_sender_is_stored_but_not_processed(store):
+    llm = FakeLLM()
+    result = handle_inbound(_form(sender="stranger@evil.example"), store, _config(), llm, NOW)
+    assert result.status == "ignored_sender"
+    assert llm.extract_calls == 0 and store.list_cases() == []
+    assert _status(store)["status"] == "ignored_sender"
+
+
+def test_reply_to_one_of_our_emails_is_not_a_request(store):
+    record_sent_message_id("<20261208.abc@quoly.app>", store)
+    llm = FakeLLM()
+    result = handle_inbound(
+        _form(**{"In-Reply-To": "<20261208.abc@quoly.app>"}), store, _config(), llm, NOW
+    )
+    assert result.status == "reply"
+    assert llm.extract_calls == 0 and store.list_cases() == []
+
+
+def test_existing_request_id_is_not_overwritten(store):
+    handle_inbound(_form(), store, _config(), FakeLLM(), NOW)
+    result = handle_inbound(_form(), store, _config(), FakeLLM(), NOW)  # new Message-Id, same PR
+    assert result.status == "duplicate_request"
+    assert "PR-26-9101" in result.detail
+
+
+def test_without_allowed_requesters_nothing_is_processed(store):
+    llm = FakeLLM()
+    result = handle_inbound(_form(), store, _config(allowed_requesters=[]), llm, NOW)
+    assert result.status == "ignored_sender" and llm.extract_calls == 0
+
+
+def test_supplier_replies_with_token_still_go_to_quotes(store):
+    # A token reply must never be treated as a new request, even from an allowed requester.
+    result = handle_inbound(
+        _form(recipient="pa-alexis+unknowntok@quoly.app"), store, _config(), FakeLLM(), NOW
+    )
+    assert result.status == "rejected"  # unknown token → quote path, not intake
+    assert store.list_cases() == []

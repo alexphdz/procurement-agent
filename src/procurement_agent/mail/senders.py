@@ -116,8 +116,30 @@ def deliver(
     if settings.mode == EmailMode.MAILGUN:
         check_allowed(email.to, settings)
         message_id = (sender or MailgunSender.from_env()).send(email)
+        record_sent_message_id(message_id, store)
     path = record_email(email, store)
     return DeliveryResult(recorded_path=path, sent=message_id is not None, message_id=message_id)
+
+
+def _sent_ids_path(store: CaseStore) -> Path:
+    return store.root / "mail" / "sent_message_ids.txt"
+
+
+def record_sent_message_id(message_id: str, store: CaseStore) -> None:
+    """Remember every Message-Id we sent, so replies to our emails can be recognized."""
+    if not message_id:
+        return
+    path = _sent_ids_path(store)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as sent:
+        sent.write(message_id.strip() + "\n")
+
+
+def was_sent_by_us(message_id: str | None, store: CaseStore) -> bool:
+    path = _sent_ids_path(store)
+    if not message_id or not path.exists():
+        return False
+    return message_id.strip() in path.read_text(encoding="utf-8").split()
 
 
 def record_email(email: OutgoingEmail, store: CaseStore) -> Path:
