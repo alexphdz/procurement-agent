@@ -235,3 +235,19 @@ body.chat-open #view { margin-right: 400px; }
 .proposal table { font-size: 12.5px; }
 .proposal input[type=text] { margin-top: 6px; font-size: 13px; }
 .files { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Navigation and supplier directory (Phase 19) */
+.nav { display: flex; gap: 4px; }
+.nav a { color: var(--muted); padding: 4px 10px; border-radius: 8px; font-size: 13px; }
+.nav a:hover, .nav a.on { background: var(--accent-soft); color: var(--accent); }
+.suppliers-page { max-width: 1200px; margin: 0 auto; padding: 16px 20px 60px; }
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.toolbar input[type=text], .toolbar select { width: auto; min-width: 220px; font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.cats { display: flex; flex-wrap: wrap; gap: 3px; }
+.cat { font-size: 11px; background: #eef0f3; border-radius: 99px; padding: 1px 7px; }
+tr.inactive td { opacity: .5; }
+tr.editing td { background: var(--accent-soft); }
+.row-add td:first-child { border-left: 3px solid var(--ok); }
+.row-update td:first-child { border-left: 3px solid var(--accent); }
+.row-reject td:first-child { border-left: 3px solid var(--bad); }
+.row-unchanged td:first-child { border-left: 3px solid var(--line); }

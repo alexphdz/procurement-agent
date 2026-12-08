@@ -150,3 +150,23 @@ requesters = Table(
     Column("updated_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
     UniqueConstraint("organization_id", "requester_key"),
 )
+
+suppliers = Table(  # Phase 19: the supplier directory
+    "suppliers",
+    metadata,
+    _org(),
+    Column("supplier_id", String(60), nullable=False),
+    Column("name", String(300), nullable=False),
+    Column("email", String(320), nullable=False),
+    Column("country", String(2), nullable=False),
+    Column("city", String(200), nullable=False),
+    Column("categories", Json, nullable=False),
+    Column("serves_countries", Json, nullable=False),
+    Column("lead_time_days", Integer, nullable=False),
+    Column("currency", String(3), nullable=False),
+    Column("default_incoterm", String(3)),
+    Column("active", Boolean, nullable=False, server_default="true"),
+    Column("source", String(20), nullable=False, server_default="manual"),  # seed/import/manual
+    Column("updated_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
+    UniqueConstraint("organization_id", "supplier_id"),
+)

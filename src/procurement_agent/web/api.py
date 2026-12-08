@@ -514,6 +514,92 @@ def install(
         _gate(lambda: reject(load(store, case_id), buyer(config), store, body.reason))
         return {"status": "rejected"}
 
+    # --- Supplier directory (Phase 19) ---------------------------------------------------------
+
+    @api.get("/suppliers")
+    def suppliers_list() -> dict[str, Any]:
+        from procurement_agent.models import SupplierCategory
+
+        return {
+            "suppliers": [
+                s.model_dump(mode="json")
+                for s in sorted(load_suppliers(), key=lambda s: s.name.casefold())
+            ],
+            "categories": [c.value for c in SupplierCategory],
+        }
+
+    @api.get("/suppliers/template.csv", include_in_schema=False)
+    def suppliers_template() -> Response:
+        from procurement_agent.tools.supplier_import import TEMPLATE
+
+        return Response(
+            TEMPLATE,
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="suppliers.csv"'},
+        )
+
+    @api.patch("/suppliers/{supplier_id}")
+    def supplier_edit(supplier_id: str, body: dict) -> dict[str, Any]:
+        from pydantic import ValidationError
+
+        from procurement_agent.models import Supplier
+
+        current = next((s for s in load_suppliers() if s.id == supplier_id), None)
+        if current is None:
+            raise HTTPException(404, f"Supplier {supplier_id} not found")
+        editable = {
+            "name",
+            "email",
+            "city",
+            "categories",
+            "serves_countries",
+            "lead_time_days",
+            "currency",
+            "default_incoterm",
+            "active",
+        }
+        try:
+            updated = Supplier.model_validate(
+                {
+                    **current.model_dump(mode="json"),
+                    **{k: v for k, v in body.items() if k in editable},
+                }
+            )
+        except ValidationError as error:
+            fields = ", ".join(str(e["loc"][0]) for e in error.errors())
+            raise HTTPException(409, f"Invalid {fields}") from error
+        get_store().save_supplier(updated, source="manual")
+        return updated.model_dump(mode="json")
+
+    @api.post("/suppliers/import/preview")
+    async def suppliers_preview(file: UploadFile) -> dict[str, Any]:
+        import json
+
+        from procurement_agent.tools.supplier_import import preview_import
+
+        try:
+            preview = preview_import(await file.read(), file.filename or "", get_config())
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        folder = get_store().root / "imports"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{preview['token']}.json").write_text(json.dumps(preview), "utf-8")
+        return preview
+
+    @api.post("/suppliers/import/apply")
+    def suppliers_apply(body: dict) -> dict[str, int]:
+        import json
+
+        from procurement_agent.tools.supplier_import import apply_import
+
+        token = re.sub(r"[^a-f0-9]", "", str(body.get("token", "")))
+        path = get_store().root / "imports" / f"{token}.json"
+        if not token or not path.exists():
+            raise HTTPException(404, "Preview not found: upload the file again")
+        counts = apply_import(json.loads(path.read_text("utf-8")))
+        path.unlink()
+        return counts
+
     # --- Chat with the central agent (Phase 17) -----------------------------------------------
 
     @api.get("/chat")

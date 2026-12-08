@@ -76,6 +76,15 @@ def import_runtime(root: Path, pg: PgCaseStore) -> dict[str, int]:
             pg.save_requester_email(key, email)
             counts["requesters"] += 1
 
+    added = root / "suppliers_added.json"  # suppliers the buyer typed by hand
+    if added.exists():
+        from procurement_agent.tools.suppliers import load_suppliers, read_supplier_file
+
+        load_suppliers()  # seeds the directory first if it is empty
+        for supplier in read_supplier_file(added):
+            pg.save_supplier(supplier, source="manual")
+        counts["suppliers"] = len(read_supplier_file(added))
+
     logged = files.read_emails()  # emails the file store logged itself (newer data)
     known = {(r["kind"], r["case_id"], r["supplier_id"]) for r in logged if r["direction"] == "out"}
     counts["emails_in"] = _inbox(root, pg)

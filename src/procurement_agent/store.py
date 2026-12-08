@@ -185,6 +185,27 @@ class CaseStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(directory, indent=2, ensure_ascii=False), "utf-8")
 
+    # --- Supplier directory (Phase 19) ----------------------------------------------------------
+
+    def _suppliers_path(self) -> Path:
+        return self.root / "suppliers_added.json"  # changes on top of data/suppliers.json
+
+    def list_suppliers(self):
+        from procurement_agent.tools.suppliers import DEFAULT_SUPPLIERS_PATH, read_supplier_file
+
+        merged = {s.id: s for s in read_supplier_file(DEFAULT_SUPPLIERS_PATH)}
+        path = self._suppliers_path()
+        if path.exists():
+            merged.update({s.id: s for s in read_supplier_file(path)})
+        return list(merged.values())
+
+    def save_supplier(self, supplier, source: str = "manual") -> None:
+        path = self._suppliers_path()
+        rows = json.loads(path.read_text("utf-8")) if path.exists() else []
+        rows = [r for r in rows if r["id"] != supplier.id] + [supplier.model_dump(mode="json")]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(rows, indent=2, ensure_ascii=False), "utf-8")
+
     def chat(self):
         from procurement_agent.chat.store import ChatStore
 

@@ -70,6 +70,7 @@ function setHeader(board) {
 // --- Routing and polling ------------------------------------------------------------------
 
 function route() {
+  if (location.hash.startsWith("#/suppliers")) return { page: "suppliers" };
   const match = location.hash.match(/^#\/cases\/(.+)$/);
   return match ? { page: "case", id: decodeURIComponent(match[1]) } : { page: "board" };
 }
@@ -77,8 +78,13 @@ function route() {
 async function refresh() {
   const r = route();
   if (chatOpen()) refreshChat();
+  document.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("on",
+    (r.page === "suppliers") === a.getAttribute("href").includes("suppliers")));
   try {
-    if (r.page === "case") {
+    if (r.page === "suppliers") {
+      if (!view.querySelector(".suppliers-page")) await renderSuppliers();
+      setHeader(await api("/api/board"));
+    } else if (r.page === "case") {
       const [detail, board] = await Promise.all([api(`/api/cases/${encodeURIComponent(r.id)}`), api("/api/board")]);
       setHeader(board);
       renderCase(detail);
@@ -683,6 +689,117 @@ form.addEventListener("submit", async (e) => {
     errorEl.hidden = false;
   }
 });
+
+// --- Supplier directory (Phase 19) -----------------------------------------------------------
+// Rendered on demand (not every 2 s) so typing and the import preview are never interrupted.
+
+let supplierData = { suppliers: [], categories: [] };
+let importPreview = null;
+let editingSupplier = null;
+
+async function renderSuppliers() {
+  supplierData = await api("/api/suppliers");
+  drawSuppliers();
+}
+
+function drawSuppliers() {
+  const q = (view.querySelector("#sup-q")?.value || "").toLowerCase();
+  const cat = view.querySelector("#sup-cat")?.value || "";
+  const list = supplierData.suppliers.filter((s) =>
+    (!q || `${s.name} ${s.email} ${s.city} ${s.id}`.toLowerCase().includes(q)) && (!cat || s.categories.includes(cat)));
+  const active = supplierData.suppliers.filter((s) => s.active).length;
+  view.innerHTML = `<div class="suppliers-page">
+    <div class="row"><h1 style="font-size:20px">Suppliers</h1><span class="muted">${supplierData.suppliers.length} in the directory · ${active} active</span></div>
+    <div class="toolbar">
+      <input type="text" id="sup-q" placeholder="Search name, email, city…" value="${esc(q)}">
+      <select id="sup-cat"><option value="">All categories</option>${supplierData.categories.map((c) => `<option value="${c}" ${c === cat ? "selected" : ""}>${c.replace(/_/g, " ")}</option>`).join("")}</select>
+      <span class="spacer"></span>
+      <a class="btn" href="/api/suppliers/template.csv">⬇ Template</a>
+      <label class="btn primary">Import Excel / CSV<input type="file" id="sup-file" accept=".csv,.xlsx" hidden></label>
+    </div>
+    <div id="sup-import"></div>
+    <div class="panel" style="padding:4px 12px"><table>
+      <tr><th>Supplier</th><th>Email</th><th>Location</th><th>Categories</th><th class="num">Lead time</th><th>Currency</th><th>Active</th><th></th></tr>
+      ${list.map(supplierRow).join("") || '<tr><td colspan="8" class="muted">No suppliers match.</td></tr>'}
+    </table></div></div>`;
+  if (importPreview) drawImport();
+  view.querySelector("#sup-q").addEventListener("input", () => { const pos = view.querySelector("#sup-q").selectionStart; drawSuppliers(); const el = view.querySelector("#sup-q"); el.focus(); el.setSelectionRange(pos, pos); });
+  view.querySelector("#sup-cat").addEventListener("change", drawSuppliers);
+  view.querySelector("#sup-file").addEventListener("change", uploadSuppliers);
+  view.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => { editingSupplier = b.dataset.edit; drawSuppliers(); }));
+  view.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => { editingSupplier = null; drawSuppliers(); }));
+  view.querySelectorAll("[data-save]").forEach((b) => b.addEventListener("click", () => saveSupplier(b.dataset.save)));
+  view.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("change", () => patchSupplier(b.dataset.toggle, { active: b.checked })));
+}
+
+function supplierRow(s) {
+  if (editingSupplier === s.id) {
+    return `<tr class="editing"><td><b>${esc(s.name)}</b><div class="mono muted">${esc(s.id)}</div></td>
+      <td><input type="text" id="e-email" value="${esc(s.email)}"></td>
+      <td>${esc(s.city)}, ${esc(s.country)}</td>
+      <td><input type="text" id="e-cats" value="${esc(s.categories.join(", "))}"></td>
+      <td><input type="text" id="e-lead" value="${s.lead_time_days}" style="width:60px"></td>
+      <td>${esc(s.currency)}</td><td>${s.active ? "yes" : "no"}</td>
+      <td><button class="btn primary" data-save="${esc(s.id)}">Save</button> <button class="btn" data-cancel>Cancel</button></td></tr>`;
+  }
+  return `<tr class="${s.active ? "" : "inactive"}"><td><b>${esc(s.name)}</b><div class="mono muted">${esc(s.id)}</div></td>
+    <td class="small">${esc(s.email)}</td><td class="small">${esc(s.city)}, ${esc(s.country)}</td>
+    <td><div class="cats">${s.categories.map((c) => `<span class="cat">${esc(c.replace(/_/g, " "))}</span>`).join("")}</div></td>
+    <td class="num">${s.lead_time_days ? `${s.lead_time_days} d` : "—"}</td><td>${esc(s.currency)}</td>
+    <td><input type="checkbox" data-toggle="${esc(s.id)}" ${s.active ? "checked" : ""}></td>
+    <td><button class="btn" data-edit="${esc(s.id)}">Edit</button></td></tr>`;
+}
+
+async function patchSupplier(id, body) {
+  try {
+    await api(`/api/suppliers/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    toast("Supplier saved"); editingSupplier = null; await renderSuppliers();
+  } catch (e) { toast(e.message, true); }
+}
+
+function saveSupplier(id) {
+  patchSupplier(id, {
+    email: view.querySelector("#e-email").value.trim(),
+    categories: view.querySelector("#e-cats").value.split(",").map((c) => c.trim()).filter(Boolean),
+    lead_time_days: Number(view.querySelector("#e-lead").value) || 0,
+  });
+}
+
+async function uploadSuppliers(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const data = new FormData();
+  data.append("file", file);
+  try { importPreview = await api("/api/suppliers/import/preview", { method: "POST", body: data }); drawImport(); }
+  catch (e) { toast(e.message, true); }
+}
+
+function drawImport() {
+  const p = importPreview;
+  const s = p.summary;
+  const box = view.querySelector("#sup-import");
+  const label = { add: "new", update: "update", unchanged: "no change", reject: "rejected" };
+  box.innerHTML = `<div class="panel action-panel"><h2>Import preview</h2>
+    <p class="small"><b>${s.add}</b> new · <b>${s.update}</b> updated · ${s.unchanged} without changes · <b style="color:var(--bad)">${s.reject}</b> rejected. Nothing is saved until you confirm.</p>
+    <table><tr><th>Row</th><th>Result</th><th>Supplier</th><th>Details</th></tr>
+      ${p.rows.map((r) => `<tr class="row-${r.action}"><td>${r.row}</td><td><span class="badge ${r.action === "reject" ? "bad" : r.action === "add" ? "ok" : r.action === "update" ? "" : "demo"}">${label[r.action]}</span></td>
+        <td>${esc(r.supplier?.name || r.input.name || "—")}<div class="muted small">${esc(r.supplier?.email || r.input.email || "")}</div></td>
+        <td class="small">${r.action === "reject" ? `<span style="color:var(--bad)">${esc(r.reason)}</span>`
+          : r.action === "update" ? Object.entries(r.changes).map(([k, [a, b]]) => `${esc(k)}: ${esc(JSON.stringify(a))} → <b>${esc(JSON.stringify(b))}</b>`).join("<br>")
+          : r.action === "add" ? `${esc((r.supplier.categories || []).join(", "))} · ${esc(r.supplier.city)}${r.note ? ` · <i>${esc(r.note)}</i>` : ""}` : ""}</td></tr>`).join("")}
+    </table>
+    <div class="row end"><button class="btn" id="imp-cancel">Cancel</button>
+      <button class="btn primary" id="imp-apply" ${s.add + s.update ? "" : "disabled"}>Import ${s.add + s.update} suppliers</button></div></div>`;
+  box.querySelector("#imp-cancel").addEventListener("click", () => { importPreview = null; box.innerHTML = ""; });
+  box.querySelector("#imp-apply").addEventListener("click", async (ev) => {
+    ev.target.disabled = true;
+    try {
+      const counts = await post("/api/suppliers/import/apply", { token: importPreview.token });
+      toast(`Imported: ${counts.added} new, ${counts.updated} updated`);
+      importPreview = null; await renderSuppliers();
+    } catch (e) { toast(e.message, true); ev.target.disabled = false; }
+  });
+}
 
 // --- Chat with the central agent (Phase 17) ---------------------------------------------------
 

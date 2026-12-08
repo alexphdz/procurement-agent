@@ -23,6 +23,7 @@ from procurement_agent.db.schema import (
     email_messages,
     organizations,
     requesters,
+    suppliers,
     usage_records,
 )
 from procurement_agent.models.chat import ChatMessage, Proposal, ProposalStatus
@@ -258,6 +259,77 @@ class PgCaseStore(CaseStore):
                     index_elements=["organization_id", "requester_key"],
                     set_={"email": email, "updated_at": func.now()},
                 )
+            )
+
+    # --- Supplier directory (Phase 19) ----------------------------------------------------------
+
+    def list_suppliers(self):
+        from procurement_agent.models import Supplier
+
+        with self.engine.connect() as db:
+            rows = (
+                db.execute(
+                    select(suppliers)
+                    .where(suppliers.c.organization_id == self.org)
+                    .order_by(suppliers.c.supplier_id)
+                )
+                .mappings()
+                .all()
+            )
+        return [
+            Supplier(
+                id=r["supplier_id"],
+                name=r["name"],
+                email=r["email"],
+                country=r["country"],
+                city=r["city"],
+                categories=r["categories"],
+                serves_countries=r["serves_countries"],
+                lead_time_days=r["lead_time_days"],
+                currency=r["currency"],
+                default_incoterm=r["default_incoterm"],
+                active=r["active"],
+            )
+            for r in rows
+        ]
+
+    def save_supplier(self, supplier, source: str = "manual") -> None:
+        data = supplier.model_dump(mode="json")
+        values = {
+            k: data[k]
+            for k in (
+                "name",
+                "email",
+                "country",
+                "city",
+                "categories",
+                "serves_countries",
+                "lead_time_days",
+                "currency",
+                "default_incoterm",
+                "active",
+            )
+        }
+        statement = pg_insert(suppliers).values(
+            organization_id=self.org, supplier_id=supplier.id, source=source, **values
+        )
+        with self.engine.begin() as db:
+            db.execute(
+                statement.on_conflict_do_update(
+                    index_elements=["organization_id", "supplier_id"],
+                    set_={**values, "source": source, "updated_at": func.now()},
+                )
+            )
+
+    def has_suppliers(self) -> bool:
+        with self.engine.connect() as db:
+            return (
+                db.execute(
+                    select(suppliers.c.supplier_id)
+                    .where(suppliers.c.organization_id == self.org)
+                    .limit(1)
+                ).first()
+                is not None
             )
 
     def chat(self) -> "PgChatStore":

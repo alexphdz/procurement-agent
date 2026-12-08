@@ -290,3 +290,13 @@ def test_import_runtime_moves_everything_once(tmp_path):
     assert len(pg.usage_log().read()) == 1
     assert {e["kind"] for e in pg.read_emails(case_id=case.case_id)} == {"rfq"}
     assert len(pg.read_emails()) == 2  # two RFQ emails, not duplicated by the second import
+
+
+def test_supplier_directory(store):
+    from procurement_agent.tools.suppliers import load_suppliers
+
+    seed = load_suppliers()[0]
+    store.save_supplier(seed, source="seed")
+    store.save_supplier(seed.model_copy(update={"lead_time_days": 99}), source="manual")
+    saved = {s.id: s for s in store.list_suppliers()}
+    assert saved[seed.id].lead_time_days == 99

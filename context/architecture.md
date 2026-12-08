@@ -255,3 +255,10 @@ checked by `tests/test_storage_contract.py` on both. Schema in `db/schema.py` (e
 organization_id), migrations with Alembic (`db/migrations`), `procure db migrate|import-runtime|
 status`. Case locks are Postgres advisory locks. Every email in/out is logged
 (`email_messages`) next to the existing inbox/outbox files. Guide: `docs/database.md`.
+
+## Phase 19: supplier directory
+`load_suppliers()` reads the directory through the store: Postgres `suppliers` table (seeded from
+`data/suppliers.json` when empty) or, with files, `data/suppliers.json` + `runtime/suppliers_added.json`.
+`tools/supplier_import.py` reads Excel/CSV (EN/ES headers and category names), previews every row
+(add/update/unchanged/reject + reason) and `apply_import` saves. API `/api/suppliers*`, UI page
+`#/suppliers`. Sample file: `demo/suppliers_sample.csv`.

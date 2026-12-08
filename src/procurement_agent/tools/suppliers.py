@@ -1,7 +1,6 @@
 """Supplier tools (Phase 2). Deterministic: no LLM."""
 
 import json
-import os
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -20,24 +19,28 @@ class SupplierSearchResult(BaseModel):
     excluded_by_lead_time: list[str]
 
 
-def added_suppliers_path() -> Path:
-    """Suppliers the buyer typed by hand (Phase 14), kept in the runtime folder."""
-    runtime = os.environ.get("PROCURE_RUNTIME_DIR") or DEFAULT_SUPPLIERS_PATH.parents[1] / "runtime"
-    return Path(runtime) / "suppliers_added.json"
-
-
-def load_suppliers(path: Path = DEFAULT_SUPPLIERS_PATH) -> list[Supplier]:
-    """Load and validate the supplier database (+ the buyer's added suppliers). Fails on
-    duplicate IDs."""
+def read_supplier_file(path: Path) -> list[Supplier]:
     suppliers = _suppliers_adapter.validate_python(json.loads(path.read_text(encoding="utf-8")))
-    added = added_suppliers_path()
-    if path == DEFAULT_SUPPLIERS_PATH and added.exists():
-        suppliers += _suppliers_adapter.validate_python(json.loads(added.read_text("utf-8")))
     ids = [s.id for s in suppliers]
     duplicates = {i for i in ids if ids.count(i) > 1}
     if duplicates:
         raise ValueError(f"Duplicate supplier ids: {sorted(duplicates)}")
     return suppliers
+
+
+def load_suppliers(path: Path = DEFAULT_SUPPLIERS_PATH) -> list[Supplier]:
+    """The supplier directory (Phase 19): the database when DATABASE_URL is set (seeded with
+    data/suppliers.json if empty), otherwise data/suppliers.json + the buyer's changes in
+    runtime/. A different `path` reads just that file."""
+    if path != DEFAULT_SUPPLIERS_PATH:
+        return read_supplier_file(path)
+    from procurement_agent.store import open_store
+
+    store = open_store()
+    if hasattr(store, "has_suppliers") and not store.has_suppliers():
+        for supplier in read_supplier_file(DEFAULT_SUPPLIERS_PATH):
+            store.save_supplier(supplier, source="seed")
+    return store.list_suppliers()
 
 
 def search_suppliers(
@@ -80,10 +83,12 @@ def add_supplier(
         category = SupplierCategory(category)
     except ValueError as error:
         raise ValueError(f"Unknown category '{category}'") from error
+    from procurement_agent.store import open_store
+
     country = country.strip().upper()
     config = load_buyer_config()
-    path = added_suppliers_path()
-    added = json.loads(path.read_text("utf-8")) if path.exists() else []
+    existing = load_suppliers()
+    added = [s for s in existing if s.id.startswith("SUP-A")]
     try:
         supplier = Supplier(
             id=f"SUP-A{len(added) + 1:03d}",
@@ -99,8 +104,7 @@ def add_supplier(
     except ValidationError as error:
         fields = ", ".join(str(e["loc"][0]) for e in error.errors())
         raise ValueError(f"Invalid supplier ({fields}): check the email and country") from error
-    if any(s["email"].casefold() == supplier.email.casefold() for s in added):
-        raise ValueError(f"A supplier with email {supplier.email} was already added")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps([*added, supplier.model_dump(mode="json")], indent=2), "utf-8")
+    if any(s.email.casefold() == supplier.email.casefold() for s in existing):
+        raise ValueError(f"A supplier with email {supplier.email} already exists")
+    open_store().save_supplier(supplier, source="manual")
     return supplier
