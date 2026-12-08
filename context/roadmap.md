@@ -35,6 +35,15 @@ One active phase at a time. Each phase is a feature in `specs/` with its spec, p
 - **Purchase requests by email ✅ 2026-12-08**: allowed requesters, replies recognized, `procure reprocess`.
 - **Real email (test phase) ✅ 2026-12-08**: Mailgun on `quoly.app` (shared with Quoly, addresses prefixed `pa-`), sending via API, a forwarding rule `pa-*@quoly.app` → signed webhook (FastAPI) through a tunnel, per-RFQ reply address with a random token, recipient allowlist, Message-Id dedup. Setup guide: `docs/email-setup.md`.
 - **Attach an RFQ document** (PDF) to RFQ emails; PO documents are already attached.
+- **Buyer chat with the central agent** (after "invite more suppliers" and "reject with feedback"):
+  one chat with one agent that knows every case. From the board: questions across cases (what is
+  pending, who has not replied, AI spend; read-only) and actions on a case it names and confirms
+  first. Inside a case: the chat is focused on that case automatically (can be unfocused).
+  Rules: actions are always on one case and only the tools allowed in its state; it never
+  approves or sends (human buttons); everything goes to the case timeline. It reuses the tested
+  actions as tools (invite suppliers, redraft with comments, explain the comparison).
+- **Approval stamp on documents**: print "approved by, date, verification code (content hash)" on
+  the PO and on the comparison after the choice; formal e-signature later, per customer needs.
 - **Buyer UI ✅ 2026-12-08**: board + case page at /app, live work, human gates in the browser.
 - **Clarify / hold actions**: ask the requester for missing data and resume CLARIFY / HOLD cases when answered or approved (today they stop with no action).
 - **Edit RFQ/PO text in the UI** and dismiss reviewed notices.
