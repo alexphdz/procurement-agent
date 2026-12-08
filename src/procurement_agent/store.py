@@ -1,9 +1,15 @@
-"""File-based persistence for the pre-MVP: one JSON file per case + an append-only audit log."""
+"""Persistence. `CaseStore`: JSON files in runtime/ (tests, and the app without DATABASE_URL);
+`db.store.PgCaseStore`: PostgreSQL with the same methods (Phase 18). Use `open_store()`."""
 
 import fcntl
+import hashlib
+import json
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -96,3 +102,109 @@ class CaseStore:
 
     def _case_path(self, case_id: str) -> Path:
         return self.cases_dir / f"{case_id}.json"
+
+    # --- Every email in and out (kept internally) ----------------------------------------------
+
+    def _email_path(self, direction: str, message_key: str) -> Path:
+        name = hashlib.sha1(message_key.encode()).hexdigest()[:20]
+        return self.root / "emails" / direction / f"{name}.json"
+
+    def log_email(
+        self,
+        direction: str,
+        message_key: str,
+        *,
+        at: datetime,
+        from_address: str,
+        to_addresses: list[str],
+        subject: str = "",
+        body: str = "",
+        kind: str = "inbound",
+        case_id: str | None = None,
+        supplier_id: str | None = None,
+        headers: dict | None = None,
+        attachments: list[dict] | None = None,
+        status: str = "stored",
+        detail: str = "",
+    ) -> None:
+        """Record an email once (same direction + key again is ignored)."""
+        path = self._email_path(direction, message_key)
+        if path.exists():
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        record = {
+            "direction": direction,
+            "message_key": message_key,
+            "at": at.isoformat(),
+            "kind": kind,
+            "case_id": case_id,
+            "supplier_id": supplier_id,
+            "from_address": from_address,
+            "to_addresses": to_addresses,
+            "subject": subject,
+            "body": body,
+            "headers": headers or {},
+            "attachments": attachments or [],
+            "status": status,
+            "detail": detail,
+        }
+        path.write_text(json.dumps(record, ensure_ascii=False, indent=1), "utf-8")
+
+    def update_email(self, direction: str, message_key: str, **changes: Any) -> None:
+        """Status, kind, case or detail learned after processing."""
+        path = self._email_path(direction, message_key)
+        if not path.exists():
+            return
+        record = json.loads(path.read_text("utf-8"))
+        record.update({k: v for k, v in changes.items() if v is not None})
+        path.write_text(json.dumps(record, ensure_ascii=False, indent=1), "utf-8")
+
+    def read_emails(self, case_id: str | None = None) -> list[dict]:
+        folder = self.root / "emails"
+        records = (
+            [json.loads(p.read_text("utf-8")) for p in folder.glob("*/*.json")]
+            if folder.exists()
+            else []
+        )
+        records = [r for r in records if case_id is None or r.get("case_id") == case_id]
+        return sorted(records, key=lambda r: (r["at"], r["direction"]))
+
+    # --- Requester directory, chat, AI usage ---------------------------------------------------
+
+    def _requesters_path(self) -> Path:
+        return self.root / "requesters.json"
+
+    def requester_email(self, key: str) -> str | None:
+        path = self._requesters_path()
+        return json.loads(path.read_text("utf-8")).get(key) if path.exists() else None
+
+    def save_requester_email(self, key: str, email: str) -> None:
+        path = self._requesters_path()
+        directory = json.loads(path.read_text("utf-8")) if path.exists() else {}
+        directory[key] = email
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(directory, indent=2, ensure_ascii=False), "utf-8")
+
+    def chat(self):
+        from procurement_agent.chat.store import ChatStore
+
+        return ChatStore(self)
+
+    def usage_log(self):
+        from procurement_agent.llm.usage import UsageLog
+
+        return UsageLog(self.root / "usage.jsonl")
+
+
+def open_store(root: Path | str | None = None) -> CaseStore:
+    """The store the app uses: PostgreSQL when DATABASE_URL is set, otherwise JSON files.
+    Files (reports, outbox, uploads) live under `root` in both cases."""
+    from procurement_agent.db.engine import database_url, organization_id
+
+    root = Path(root or os.environ.get("PROCURE_RUNTIME_DIR") or DEFAULT_RUNTIME_DIR)
+    url = database_url()
+    if url:
+        from procurement_agent.db.store import PgCaseStore
+
+        return PgCaseStore(root, url, organization=organization_id())
+    return CaseStore(root)

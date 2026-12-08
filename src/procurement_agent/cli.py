@@ -5,17 +5,16 @@ Runtime data goes to ./runtime (override with PROCURE_RUNTIME_DIR).
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
 from procurement_agent.models.rfq import Case
-from procurement_agent.store import DEFAULT_RUNTIME_DIR, CaseNotFoundError, CaseStore
+from procurement_agent.store import CaseNotFoundError, CaseStore, open_store
 from procurement_agent.workflow.status import next_step
 
 
 def _store() -> CaseStore:
-    return CaseStore(Path(os.environ.get("PROCURE_RUNTIME_DIR", DEFAULT_RUNTIME_DIR)))
+    return open_store()  # PostgreSQL when DATABASE_URL is set, else runtime/ files
 
 
 def _print_case(case: Case) -> None:
@@ -385,9 +384,9 @@ def cmd_reprocess(args: argparse.Namespace) -> None:
 
 def cmd_costs(args: argparse.Namespace) -> None:
     """AI cost: totals per purpose and model, for everything, one case or one run."""
-    from procurement_agent.llm.usage import UsageLog, summarize
+    from procurement_agent.llm.usage import summarize
 
-    records = UsageLog(_store().root / "usage.jsonl").read()
+    records = _store().usage_log().read()
     summary = summarize(records, case_id=args.case, run=args.run)
     scope = f"case {args.case}" if args.case else (f"run {args.run}" if args.run else "all calls")
     print(
@@ -495,6 +494,47 @@ def cmd_request_changes(args: argparse.Namespace) -> None:
         )
     print(f"{case.case_id} → {case.state}")
     print(f"Agent: {case.change_requests[-1].note}")
+
+
+def cmd_db(args: argparse.Namespace) -> None:
+    """Database (Phase 18): migrate the schema, import runtime/ data, show what is stored."""
+    from procurement_agent.db.engine import database_url, organization_id
+
+    url = database_url()
+    if not url:
+        raise SystemExit("DATABASE_URL is not set (see .env.example; docker compose up -d db)")
+    if args.action == "migrate":
+        from alembic import command
+        from alembic.config import Config
+
+        root = Path(__file__).resolve().parents[2]
+        config = Config(str(root / "alembic.ini"))
+        config.set_main_option("script_location", str(root / "src/procurement_agent/db/migrations"))
+        command.upgrade(config, "head")
+        print("Schema up to date.")
+        return
+    from procurement_agent.db.store import PgCaseStore
+
+    runtime = open_store().root  # the runtime/ folder (PROCURE_RUNTIME_DIR or the default)
+    store = PgCaseStore(runtime, url, organization=organization_id())
+    if args.action == "import-runtime":
+        from procurement_agent.db.importer import import_runtime
+
+        counts = import_runtime(runtime, store)
+        print("Imported (again = no duplicates):")
+        for name, count in counts.items():
+            print(f"  {name:<14} {count}")
+        return
+    print(f"Organization {store.org} on {url.split('@')[-1]}")
+    print(f"  cases          {len(store.list_cases())}")
+    print(f"  audit events   {len(store.read_audit())}")
+    emails = store.read_emails()
+    print(
+        f"  emails in/out  {sum(e['direction'] == 'in' for e in emails)} / "
+        f"{sum(e['direction'] == 'out' for e in emails)}"
+    )
+    print(f"  chat messages  {len(store.chat().messages())}")
+    print(f"  AI calls       {len(store.usage_log().read())}")
 
 
 def cmd_invite(args: argparse.Namespace) -> None:
@@ -655,6 +695,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("reprocess", help="Process a stored inbound email again (by Message-Id)")
     p.add_argument("message_id", help="Message-Id or a unique part of it")
     p.set_defaults(func=cmd_reprocess)
+
+    p = sub.add_parser("db", help="Database: migrate | import-runtime | status")
+    p.add_argument("action", choices=["migrate", "import-runtime", "status"])
+    p.set_defaults(func=cmd_db)
 
     p = sub.add_parser("request-changes", help="Ask for changes on the RFQ or PO draft")
     p.add_argument("case_id")

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from procurement_agent.chat.actions import ACTIONS, allowed_actions, make_proposal
 from procurement_agent.config import BuyerConfig
-from procurement_agent.llm.usage import UsageLog, summarize
+from procurement_agent.llm.usage import summarize
 from procurement_agent.models.rfq import Case
 from procurement_agent.store import CaseStore
 from procurement_agent.tools.rfq import RfqError
@@ -140,7 +140,7 @@ def execute_chat_tool(
         if name == "list_cases":
             return ChatToolOutcome(_list_cases(store, today))
         if name == "get_ai_costs":
-            records = UsageLog(store.root / "usage.jsonl").read()
+            records = store.usage_log().read()
             summary = summarize(records, case_id=args.case_id or None)
             return ChatToolOutcome({k: summary[k] for k in ("calls", "cost_usd", "by_purpose")})
         case = _load(store, args.case_id)

@@ -4,7 +4,6 @@ tools only. It answers the buyer; actions become proposal cards the buyer confir
 import json
 from datetime import date
 
-from procurement_agent.chat.store import ChatStore
 from procurement_agent.chat.tools import api_tools, execute_chat_tool
 from procurement_agent.config import BuyerConfig
 from procurement_agent.llm.client import AgentLLM, load_prompt
@@ -24,7 +23,7 @@ def run_chat_turn(
     config: BuyerConfig,
     today: date,
 ) -> str:
-    chat = ChatStore(store)
+    chat = store.chat()
     history = chat.messages(HISTORY)
     chat.add("buyer", text, focus=focus)
     context = f"(Today: {today}." + (

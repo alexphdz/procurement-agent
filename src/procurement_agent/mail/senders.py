@@ -4,6 +4,7 @@ outbox; Mailgun mode also delivers it, and only to allowed recipients (test phas
 import mimetypes
 import os
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -124,6 +125,21 @@ def deliver(
         message_id = (sender or MailgunSender.from_env()).send(email)
         record_sent_message_id(message_id, store)
     path = record_email(email, store)
+    store.log_email(  # every email kept internally (Phase 18)
+        "out",
+        message_id or f"{email.kind}:{email.case_id}:{email.supplier_id}:{path.stat().st_mtime_ns}",
+        at=datetime.now(UTC),
+        from_address=email.from_address,
+        to_addresses=email.to,
+        subject=email.subject,
+        body=email.text,
+        kind=email.kind,
+        case_id=email.case_id,
+        supplier_id=email.supplier_id,
+        headers={"reply_to": email.reply_to} if email.reply_to else {},
+        attachments=[{"name": a.name, "path": str(a)} for a in email.attachments],
+        status="sent" if message_id else "recorded",
+    )
     return DeliveryResult(recorded_path=path, sent=message_id is not None, message_id=message_id)
 
 

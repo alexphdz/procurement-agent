@@ -5,7 +5,6 @@ Observation only: the user picks a request and presses Run; the agent does the r
 Only stages the agent can already perform are shown. No business logic here.
 """
 
-import os
 from datetime import date, datetime
 from pathlib import Path
 
@@ -20,7 +19,7 @@ from procurement_agent.models import NextAction
 from procurement_agent.models.rfq import Case, CaseState
 from procurement_agent.rules.reception import quote_status
 from procurement_agent.simulation.suppliers import load_facts, simulate_replies
-from procurement_agent.store import DEFAULT_RUNTIME_DIR, CaseNotFoundError, CaseStore
+from procurement_agent.store import CaseNotFoundError, CaseStore, open_store
 from procurement_agent.tools.purchase_order import render_po_message
 from procurement_agent.tools.rfq import render_rfq_message
 from procurement_agent.tools.suppliers import load_suppliers
@@ -111,7 +110,7 @@ def get_llm() -> ClaudeLLM:
 
 
 def get_store() -> CaseStore:
-    return CaseStore(Path(os.environ.get("PROCURE_RUNTIME_DIR", DEFAULT_RUNTIME_DIR)))
+    return open_store()
 
 
 def inbox_dir() -> Path:

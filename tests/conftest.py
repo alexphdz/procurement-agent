@@ -12,3 +12,6 @@ def llm_settings(monkeypatch, tmp_path):
     monkeypatch.setenv("PROCURE_EMAIL_MODE", "simulated")
     # Nothing a test does may touch the real runtime/ folder (usage log, added suppliers…).
     monkeypatch.setenv("PROCURE_RUNTIME_DIR", str(tmp_path / "runtime-env"))
+    # Tests never touch the real database, even if .env sets DATABASE_URL (empty = files;
+    # load_dotenv does not override a variable that is already set).
+    monkeypatch.setenv("DATABASE_URL", "")

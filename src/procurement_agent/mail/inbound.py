@@ -106,6 +106,21 @@ def store_inbound(payload: WebhookPayload, mailbox: str, store: CaseStore) -> Pa
         return None
     record = {"status": "stored", "detail": "", "payload": payload.model_dump(mode="json")}
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
+    store.log_email(  # every email kept internally (Phase 18)
+        "in",
+        _message_key(payload),
+        at=payload.received_at,
+        from_address=payload.from_email,
+        to_addresses=[payload.recipient or payload.to],
+        subject=payload.subject,
+        body=payload.body,
+        kind="inbound",
+        headers={"message_id": payload.message_id, "in_reply_to": payload.in_reply_to},
+        attachments=[
+            {"name": a.name, "type": a.content_type, "size": a.size, "note": a.note}
+            for a in payload.attachments
+        ],
+    )
     return path
 
 
@@ -168,7 +183,7 @@ def process_inbound(result: InboundResult, store: CaseStore, config: BuyerConfig
     except Exception as error:  # never lose a message silently: the reason goes to the inbox
         result.status = "failed"
         result.detail = f"{type(error).__name__}: {error}"
-        _update_status(result)
+        _update_status(result, store)
 
 
 def _process(
@@ -194,7 +209,7 @@ def _process(
         )
         result.status = "answer" if answer.applied else "rejected"
         result.detail = f"Case {answer.case_id}: {answer.detail}"
-        _update_status(result)
+        _update_status(result, store)
         return
     receipt = receive_quote_webhook(
         result.payload, llm, store, config, now=result.payload.received_at
@@ -204,7 +219,7 @@ def _process(
     else:
         result.status = "quote"
         result.detail = f"{receipt.quote.quote_id} ({receipt.quote.status})"
-    _update_status(result)
+    _update_status(result, store)
 
 
 def handle_inbound(
@@ -221,10 +236,20 @@ def handle_inbound(
     return result
 
 
-def _update_status(result: InboundResult) -> None:
+def _update_status(result: InboundResult, store: CaseStore | None = None) -> None:
     record = json.loads(result.path.read_text(encoding="utf-8"))
     record["status"], record["detail"] = result.status, result.detail
     result.path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
+    if store is not None and result.payload is not None:
+        case_id = re.search(r"Case (\S+?)[:\s]", result.detail or "")
+        store.update_email(
+            "in",
+            _message_key(result.payload),
+            status=result.status,
+            detail=result.detail,
+            kind=result.status,
+            case_id=case_id.group(1) if case_id else None,
+        )
 
 
 def _safe(text: str) -> str:
@@ -317,13 +342,13 @@ def _process_buyer_message(
                 result.detail = (
                     f"Case {case.case_id}: {record.kind} → {record.status}. {record.summary}"
                 )
-                _update_status(result)
+                _update_status(result, store)
                 return
             result.status = "request"
             result.detail = f"Case {case.case_id}: {case.decision.action} → {case.state}"
             if outcome.error:
                 result.detail += f" (agent: {outcome.error})"
-    _update_status(result)
+    _update_status(result, store)
 
 
 REPROCESSABLE = {"ignored_sender", "rejected", "failed", "unreadable_request", "stored"}

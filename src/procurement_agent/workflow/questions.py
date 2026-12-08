@@ -2,7 +2,6 @@
 gaps); the LLM writes only greeting and closing; the buyer approves the exact email (always);
 the answer, sent to a reply address bound to the case, is applied as a correction."""
 
-import json
 from dataclasses import dataclass
 from datetime import date
 
@@ -43,10 +42,6 @@ def questions_needed(request: PurchaseRequest) -> tuple[list[str], list[str]]:
     return needed, list(request.spec_suggestions)
 
 
-def _directory_path(store: CaseStore):
-    return store.root / "requesters.json"
-
-
 def _directory_key(request: PurchaseRequest) -> str | None:
     key = (request.requester or request.department or "").strip().casefold()
     return key or None
@@ -57,19 +52,14 @@ def requester_email(case: Case, store: CaseStore) -> str | None:
     sender = (case.inbound.metadata.get("from") if case.inbound else None) or ""
     if "@" in sender:
         return sender.strip()
-    key, path = _directory_key(case.purchase_request), _directory_path(store)
-    if key and path.exists():
-        return json.loads(path.read_text("utf-8")).get(key)
-    return None
+    key = _directory_key(case.purchase_request)
+    return store.requester_email(key) if key else None
 
 
 def _remember(case: Case, email: str, store: CaseStore) -> None:
-    key, path = _directory_key(case.purchase_request), _directory_path(store)
-    if not key:
-        return
-    directory = json.loads(path.read_text("utf-8")) if path.exists() else {}
-    directory[key] = email
-    path.write_text(json.dumps(directory, indent=2, ensure_ascii=False), "utf-8")
+    key = _directory_key(case.purchase_request)
+    if key:
+        store.save_requester_email(key, email)
 
 
 def draft_questions(case: Case, llm: LLM, store: CaseStore, config: BuyerConfig) -> Case:

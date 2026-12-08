@@ -246,3 +246,12 @@ gate the case waits for (approve RFQ / choose supplier / approve PO / send quest
 code-built facts and a content hash; Confirm re-checks the hash (EXPIRED if the draft changed)
 and runs the same functions as the case page. `show_files` lists the case documents. Rejecting
 a draft stays on the case page.
+
+## Phase 18: database
+`open_store()` (store.py) returns `db.store.PgCaseStore` when DATABASE_URL is set (PostgreSQL 16 +
+pgvector, `docker-compose.yml`), else the JSON-file `CaseStore`; both have the same methods (cases,
+audit, `log_email`/`update_email`/`read_emails`, requester directory, `chat()`, `usage_log()`),
+checked by `tests/test_storage_contract.py` on both. Schema in `db/schema.py` (every table has
+organization_id), migrations with Alembic (`db/migrations`), `procure db migrate|import-runtime|
+status`. Case locks are Postgres advisory locks. Every email in/out is logged
+(`email_messages`) next to the existing inbox/outbox files. Guide: `docs/database.md`.

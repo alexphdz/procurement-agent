@@ -30,7 +30,7 @@ from procurement_agent.mail.inbound import (
     seen_tokens_path,
     verify_mailgun_signature,
 )
-from procurement_agent.store import DEFAULT_RUNTIME_DIR, CaseStore
+from procurement_agent.store import CaseStore, open_store
 
 INBOUND_PATH = "/webhooks/mailgun/inbound"
 
@@ -47,7 +47,7 @@ def create_app(
     today: Callable[[], date] = date.today,
 ) -> FastAPI:
     def get_store() -> CaseStore:
-        return store or CaseStore(os.environ.get("PROCURE_RUNTIME_DIR") or DEFAULT_RUNTIME_DIR)
+        return store or open_store()
 
     async def deadline_loop() -> None:
         from procurement_agent.workflow.deadlines import check_deadlines

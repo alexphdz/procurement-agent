@@ -10,7 +10,7 @@ import anthropic
 from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
 
-from procurement_agent.llm.usage import UsageLog, record_call
+from procurement_agent.llm.usage import UsageLog, default_usage_log, record_call
 
 # Model settings come from the environment (.env), never from code. See .env.example.
 ENV_MODEL = "PROCURE_LLM_MODEL"
@@ -93,7 +93,7 @@ class ClaudeLLM:
         self.client = client or anthropic.Anthropic()
         self.model = model or model_name()
         self.max_tokens = max_output_tokens or max_tokens()
-        self.usage_log = usage_log or UsageLog()
+        self.usage_log = usage_log or default_usage_log()
 
     def _record(self, response: Any, started: float) -> None:
         """Every response is recorded (tokens, latency, cost), even if its output is rejected."""

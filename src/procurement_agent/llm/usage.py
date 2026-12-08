@@ -76,6 +76,14 @@ class UsageLog:
         return calls
 
 
+def default_usage_log():
+    """Where LLM calls are recorded when no log is given: the app's store (PostgreSQL when
+    DATABASE_URL is set, otherwise runtime/usage.jsonl)."""
+    from procurement_agent.store import open_store
+
+    return open_store().usage_log()
+
+
 def link_scope_to_case(log: UsageLog, scope: Scope | None, case_id: str) -> None:
     """Attribute a scope's calls to a case created after them (e.g. the request extraction)."""
     if scope is not None:

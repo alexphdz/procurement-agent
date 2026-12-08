@@ -19,7 +19,7 @@ from pydantic import BaseModel
 
 from procurement_agent.config import BuyerConfig, EmailMode
 from procurement_agent.llm.client import LLM
-from procurement_agent.llm.usage import UsageLog, summarize
+from procurement_agent.llm.usage import summarize
 from procurement_agent.mail.addresses import buyer_address
 from procurement_agent.models import InboundDocument, NextAction
 from procurement_agent.models.rfq import Case, ToolCall
@@ -112,9 +112,7 @@ def install(
         cards = [views.card(c, today(), labels.get(c.case_id)) for c in store.list_cases()]
         cards.sort(key=lambda c: c["created_at"], reverse=True)
         events = [e for e in store.read_audit() if e.event != "case_deleted"]
-        usage = [
-            r for r in UsageLog(store.root / "usage.jsonl").read() if views.is_today(r["at"], now)
-        ]
+        usage = [r for r in store.usage_log().read() if views.is_today(r["at"], now)]
         return {
             "columns": [{"key": k, "label": label} for k, label in views.COLUMNS],
             "cards": cards,
@@ -144,7 +142,7 @@ def install(
             "case": case.model_dump(mode="json"),
             "suppliers": suppliers,
             "timeline": [views.describe(e) for e in store.read_audit(case_id)],
-            "cost": summarize(UsageLog(store.root / "usage.jsonl").read(), case_id=case_id),
+            "cost": summarize(store.usage_log().read(), case_id=case_id),
             "files": files,
             "po_formats": [str(f) for f in get_config().purchase_order_formats],
             "can_invite": case.state in INVITABLE,
@@ -520,9 +518,8 @@ def install(
 
     @api.get("/chat")
     def chat_history() -> dict[str, Any]:
-        from procurement_agent.chat.store import ChatStore
 
-        chat = ChatStore(get_store())
+        chat = get_store().chat()
         return {
             "messages": [m.model_dump(mode="json") for m in chat.messages(80)],
             "thinking": chat.thinking(),
@@ -532,10 +529,9 @@ def install(
     def chat_send(body: ChatInput, background: BackgroundTasks) -> dict[str, str]:
         """The answer is prepared in the background; the page polls the history."""
         from procurement_agent.chat.agent import run_chat_turn
-        from procurement_agent.chat.store import ChatStore
 
         store, config = get_store(), get_config()
-        chat = ChatStore(store)
+        chat = store.chat()
         if not body.text.strip():
             raise HTTPException(400, "Write a message")
         if chat.thinking():
@@ -562,10 +558,9 @@ def install(
         """Confirm a proposal, or make the decision of a decision card (`decided`: the buyer's
         input such as supplier_id, reason, to)."""
         from procurement_agent.chat.actions import confirm_proposal, run_proposal
-        from procurement_agent.chat.store import ChatStore
 
         store, config = get_store(), get_config()
-        chat = ChatStore(store)
+        chat = store.chat()
         proposal = None
 
         def confirm() -> None:
@@ -586,10 +581,9 @@ def install(
 
     @api.post("/chat/proposals/{proposal_id}/cancel")
     def chat_cancel(proposal_id: str) -> dict[str, str]:
-        from procurement_agent.chat.store import ChatStore
         from procurement_agent.models.chat import ProposalStatus
 
-        chat = ChatStore(get_store())
+        chat = get_store().chat()
         proposal = chat.proposal(proposal_id)
         if proposal is None or proposal.status != ProposalStatus.PENDING:
             raise HTTPException(409, "This proposal is no longer pending")

@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from procurement_agent.llm.client import LLM
-from procurement_agent.llm.usage import UsageLog, link_scope_to_case, usage_scope
+from procurement_agent.llm.usage import link_scope_to_case, usage_scope
 from procurement_agent.models import InboundDocument, PurchaseRequest
 from procurement_agent.models.rfq import AuditEvent, Case, utc_now
 from procurement_agent.rules.next_action import decide_next_action
@@ -74,7 +74,7 @@ def _create_case(doc, request, decision, case_id, replace, store, scope, source)
     )
     store.save(case)
     # The extraction ran before the case ID existed: attribute its AI cost to the case now.
-    link_scope_to_case(UsageLog(store.root / "usage.jsonl"), scope, case_id)
+    link_scope_to_case(store.usage_log(), scope, case_id)
     store.append_audit(
         AuditEvent(
             case_id=case_id,
