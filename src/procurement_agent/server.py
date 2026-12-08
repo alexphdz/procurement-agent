@@ -5,6 +5,7 @@ Responds fast: routing, dedup and storage happen in the request; the LLM work ru
 response (BackgroundTasks).
 """
 
+import logging
 import os
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -30,6 +31,9 @@ from procurement_agent.mail.inbound import (
 from procurement_agent.store import DEFAULT_RUNTIME_DIR, CaseStore
 
 INBOUND_PATH = "/webhooks/mailgun/inbound"
+
+
+logger = logging.getLogger("uvicorn.error")
 
 
 def create_app(
@@ -78,6 +82,12 @@ def create_app(
             if hasattr(value, "read")  # forward(): attachment-1..N as files
         ]
         listing = fields.get("attachments", "")  # Store message: JSON list of URLs
+        logger.info(
+            "inbound fields=%s files=%d attachments_listing=%s",
+            sorted(fields),
+            len(files),
+            bool(listing),
+        )
 
         def collect() -> list[RawAttachment]:
             raws = from_multipart(files)
