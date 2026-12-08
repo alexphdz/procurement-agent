@@ -5,7 +5,9 @@ import re
 
 from pydantic import ValidationError
 
+from procurement_agent.config import EmailSettings, load_buyer_config
 from procurement_agent.llm.client import LLM, LLMOutputError, load_prompt
+from procurement_agent.mail.addresses import base_address, effective_supplier_email, parse_recipient
 from procurement_agent.models import Currency, IncotermRule, Supplier
 from procurement_agent.models.quote import (
     CostLine,
@@ -31,8 +33,19 @@ class QuoteRejected(ValueError):
     """The message cannot be attached to any case. It is logged, never attached."""
 
 
-def match_quote(payload: WebhookPayload, store: CaseStore) -> tuple[Case, Supplier]:
-    """Find the RFQ the message answers and check the sender was invited to it."""
+def match_quote(
+    payload: WebhookPayload, store: CaseStore, settings: EmailSettings | None = None
+) -> tuple[Case, Supplier]:
+    """Find the RFQ the message answers and check the sender was invited to it.
+
+    Real email: the per-supplier reply address (token) identifies case and supplier; the sender
+    must be that supplier's address (Gmail +tags ignored). Otherwise: RFQ ID in the message.
+    """
+    settings = settings or load_buyer_config().email
+    parsed = parse_recipient(payload.recipient or "", settings)
+    if parsed is not None and parsed[1] is not None:
+        return _match_by_reply_token(payload, parsed[1], store, settings)
+
     found = set(RFQ_ID.findall(f"{payload.subject}\n{payload.body}"))
     if not found:
         raise QuoteRejected("No RFQ reference in the message")
@@ -51,6 +64,24 @@ def match_quote(payload: WebhookPayload, store: CaseStore) -> tuple[Case, Suppli
     supplier = next((s for s in invited.values() if s.email.casefold() == sender), None)
     if supplier is None:
         raise QuoteRejected(f"Sender {payload.from_email} was not invited to {rfq_id}")
+    return case, supplier
+
+
+def _match_by_reply_token(
+    payload: WebhookPayload, token: str, store: CaseStore, settings: EmailSettings
+) -> tuple[Case, Supplier]:
+    case = next((c for c in store.list_cases() if token in c.reply_tokens), None)
+    if case is None:
+        raise QuoteRejected(f"Unknown reply address {payload.recipient}")
+    if case.state not in RECEIVING:
+        raise QuoteRejected(f"Case {case.case_id} is {case.state}: not receiving quotes")
+    suppliers = load_suppliers()
+    supplier = next(s for s in suppliers if s.id == case.reply_tokens[token])
+    expected = effective_supplier_email(supplier, [s.id for s in suppliers], settings)
+    if base_address(payload.from_email) != base_address(expected):
+        raise QuoteRejected(
+            f"Sender {payload.from_email} is not the supplier this reply address was given to"
+        )
     return case, supplier
 
 

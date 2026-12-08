@@ -4,6 +4,14 @@ sending guarded by the approval hash, like the RFQ."""
 from pathlib import Path
 
 from procurement_agent.config import BuyerConfig
+from procurement_agent.mail.addresses import buyer_address, effective_supplier_email
+from procurement_agent.mail.senders import (
+    EmailBlocked,
+    EmailSender,
+    EmailSendError,
+    OutgoingEmail,
+    deliver,
+)
 from procurement_agent.models.purchase_order import PoLine, PurchaseOrder
 from procurement_agent.models.quote import QuoteStatus
 from procurement_agent.models.rfq import ApprovalDecision, Case, CaseState
@@ -63,9 +71,12 @@ def build_purchase_order(case: Case, message_body: str) -> PurchaseOrder:
     )
 
 
-def send_purchase_order(case: Case, store: CaseStore, config: BuyerConfig) -> list[Path]:
-    """Simulated send after approval. Refuses unless approved and unchanged since approval.
-    Writes the email to the outbox and the PO documents in the configured formats."""
+def send_purchase_order(
+    case: Case, store: CaseStore, config: BuyerConfig, sender: EmailSender | None = None
+) -> list[Path]:
+    """Send the PO after approval. Refuses unless approved and unchanged since approval.
+    Sends the email from the buyer's address (Mailgun mode: allowed recipients only), records
+    it in the outbox, and writes the PO documents in the configured formats."""
     require_state(case, CaseState.PO_APPROVED)
     po = case.current_po
     if case.po_approval is None or case.po_approval.decision != ApprovalDecision.APPROVED:
@@ -73,9 +84,29 @@ def send_purchase_order(case: Case, store: CaseStore, config: BuyerConfig) -> li
     if po is None or po.content_hash() != case.po_approval.content_hash:
         raise RfqError("PO content changed after approval: nothing is sent")
 
-    outbox = store.outbox_dir / po.po_number
-    outbox.mkdir(parents=True, exist_ok=True)
-    (outbox / f"{po.supplier_id}.txt").write_text(render_po_message(po), encoding="utf-8")
+    settings = config.email
+    suppliers = load_suppliers()
+    supplier = {s.id: s for s in suppliers}[po.supplier_id]
+    email = OutgoingEmail(
+        from_address=buyer_address(settings),
+        from_name=settings.buyer_display_name,
+        to=[effective_supplier_email(supplier, [s.id for s in suppliers], settings)],
+        reply_to=buyer_address(settings),
+        subject=po_subject(po),
+        text=render_po_body(po),
+        kind="po",
+        case_id=case.case_id,
+        supplier_id=po.supplier_id,
+    )
+    try:
+        result = deliver(email, settings, store, sender)
+    except EmailBlocked as error:
+        save_with_audit(case, store, "system", "email_blocked", reason=str(error))
+        raise RfqError(f"Sending blocked, nothing was sent: {error}") from error
+    except EmailSendError as error:
+        save_with_audit(case, store, "system", "email_failed", error=str(error))
+        raise RfqError(f"Sending failed, the PO stays approved: {error}") from error
+
     documents = write_purchase_order_documents(
         po, config.purchase_order_formats, store.root / "reports" / case.case_id
     )
@@ -87,16 +118,18 @@ def send_purchase_order(case: Case, store: CaseStore, config: BuyerConfig) -> li
         "po_sent",
         hash=po.content_hash(),
         documents=[str(p) for p in documents],
+        message_id=result.message_id,
     )
     return documents
 
 
-def render_po_message(po: PurchaseOrder) -> str:
-    """The email the supplier receives: the LLM's cover text + the exact PO from code."""
+def po_subject(po: PurchaseOrder) -> str:
+    return f"Purchase Order {po.po_number}"
+
+
+def render_po_body(po: PurchaseOrder) -> str:
+    """The email text: the LLM's cover text + the exact PO from code."""
     lines = [
-        f"To: {po.supplier_email}",
-        f"Subject: Purchase Order {po.po_number}",
-        "",
         po.message_body,
         "",
         "--- Purchase order ---",
@@ -118,3 +151,9 @@ def render_po_message(po: PurchaseOrder) -> str:
     if po.cost_center:
         lines.append(f"Cost center: {po.cost_center}")
     return "\n".join(lines) + "\n"
+
+
+def render_po_message(po: PurchaseOrder, to_address: str | None = None) -> str:
+    """Preview of what the supplier receives (To, Subject, body)."""
+    to = to_address or po.supplier_email
+    return f"To: {to}\nSubject: {po_subject(po)}\n\n{render_po_body(po)}"

@@ -4,7 +4,21 @@ suppliers (from what it searched) and writes the message text."""
 from datetime import date, timedelta
 from pathlib import Path
 
-from procurement_agent.config import BuyerConfig
+from procurement_agent.config import BuyerConfig, load_buyer_config
+from procurement_agent.mail.addresses import (
+    buyer_address,
+    effective_supplier_email,
+    new_reply_token,
+    reply_address,
+)
+from procurement_agent.mail.senders import (
+    EmailBlocked,
+    EmailSender,
+    EmailSendError,
+    OutgoingEmail,
+    check_allowed,
+    deliver,
+)
 from procurement_agent.models import NextAction, Supplier, SupplierCategory
 from procurement_agent.models.request import Incoterm
 from procurement_agent.models.rfq import ApprovalDecision, AuditEvent, Case, CaseState, Rfq
@@ -106,10 +120,17 @@ def submit_rfq_for_approval(case: Case, store: CaseStore) -> Case:
     return case
 
 
-def send_rfq(case: Case, store: CaseStore) -> list[Path]:
-    """Simulated send, called by code after approval. Never an agent tool.
+def send_rfq(
+    case: Case,
+    store: CaseStore,
+    config: BuyerConfig | None = None,
+    sender: EmailSender | None = None,
+) -> list[Path]:
+    """Send the approved RFQ, called by code after approval. Never an agent tool.
 
     Refuses unless the case is approved and the RFQ is exactly the content that was approved.
+    Each supplier gets its own reply address (token → supplier, stored on the case). In Mailgun
+    mode every recipient must be allowed: if one is not, nothing is sent at all.
     """
     require_state(case, CaseState.RFQ_APPROVED)
     rfq = case.current_rfq
@@ -118,27 +139,79 @@ def send_rfq(case: Case, store: CaseStore) -> list[Path]:
     if rfq is None or rfq.content_hash() != case.approval.content_hash:
         raise RfqError("RFQ content changed after approval: nothing is sent")
 
-    suppliers = {s.id: s for s in load_suppliers()}
-    folder = store.outbox_dir / rfq.rfq_id
-    folder.mkdir(parents=True, exist_ok=True)
-    paths = []
+    settings = (config or load_buyer_config()).email
+    suppliers = load_suppliers()
+    by_id = {s.id: s for s in suppliers}
+    all_ids = [s.id for s in suppliers]
+    tokens: dict[str, str] = {}
+    emails = []
     for supplier_id in rfq.supplier_ids:
-        path = folder / f"{supplier_id}.txt"
-        path.write_text(render_rfq_message(rfq, suppliers[supplier_id]), encoding="utf-8")
-        paths.append(path)
+        token = new_reply_token()
+        while token in tokens or token in case.reply_tokens:
+            token = new_reply_token()
+        tokens[token] = supplier_id
+        emails.append(
+            OutgoingEmail(
+                from_address=buyer_address(settings),
+                from_name=settings.buyer_display_name,
+                to=[effective_supplier_email(by_id[supplier_id], all_ids, settings)],
+                reply_to=reply_address(settings, token),
+                subject=rfq_subject(rfq),
+                text=render_rfq_body(rfq),
+                kind="rfq",
+                case_id=case.case_id,
+                supplier_id=supplier_id,
+            )
+        )
+
+    try:  # all recipients are checked before anything is sent
+        for email in emails:
+            check_allowed(email.to, settings)
+    except EmailBlocked as error:
+        save_with_audit(case, store, "system", "email_blocked", reason=str(error))
+        raise RfqError(f"Sending blocked, nothing was sent: {error}") from error
+
+    results, sent_tokens = [], {}
+    for email, (token, supplier_id) in zip(emails, tokens.items(), strict=True):
+        try:
+            results.append(deliver(email, settings, store, sender))
+        except (EmailBlocked, EmailSendError) as error:
+            # Keep the tokens of the emails that did go out, so their replies are traceable.
+            case.reply_tokens.update(sent_tokens)
+            save_with_audit(
+                case,
+                store,
+                "system",
+                "email_failed",
+                error=str(error),
+                sent_to=list(sent_tokens.values()),
+                failed=supplier_id,
+            )
+            raise RfqError(f"Sending failed, the RFQ stays approved: {error}") from error
+        sent_tokens[token] = supplier_id
+
+    case.reply_tokens.update(tokens)
     case.state = CaseState.RFQ_SENT
+    paths = [result.recorded_path for result in results]
     save_with_audit(
-        case, store, "system", "rfq_sent", hash=rfq.content_hash(), files=[str(p) for p in paths]
+        case,
+        store,
+        "system",
+        "rfq_sent",
+        hash=rfq.content_hash(),
+        files=[str(p) for p in paths],
+        message_ids=[r.message_id for r in results if r.message_id],
     )
     return paths
 
 
-def render_rfq_message(rfq: Rfq, supplier: Supplier) -> str:
-    """The message a supplier receives: the agent's text + the exact RFQ data from code."""
+def rfq_subject(rfq: Rfq) -> str:
+    return f"Request for Quotation {rfq.rfq_id}"
+
+
+def render_rfq_body(rfq: Rfq) -> str:
+    """The email text: the agent's message + the exact RFQ data from code."""
     lines = [
-        f"To: {supplier.email}",
-        f"Subject: Request for Quotation {rfq.rfq_id}",
-        "",
         rfq.message_body,
         "",
         "--- RFQ details ---",
@@ -156,6 +229,12 @@ def render_rfq_message(rfq: Rfq, supplier: Supplier) -> str:
         f"Please reply by: {rfq.response_deadline}",
     ]
     return "\n".join(lines) + "\n"
+
+
+def render_rfq_message(rfq: Rfq, supplier: Supplier, to_address: str | None = None) -> str:
+    """Preview of what a supplier receives (To, Subject, body)."""
+    to = to_address or supplier.email
+    return f"To: {to}\nSubject: {rfq_subject(rfq)}\n\n{render_rfq_body(rfq)}"
 
 
 def check_supplier_selection(supplier_ids: list[str], config: BuyerConfig) -> None:

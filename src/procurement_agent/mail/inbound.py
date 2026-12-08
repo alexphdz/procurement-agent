@@ -1,0 +1,168 @@
+"""Inbound email from Mailgun: signature check, parsing, the buyer's inbox, dispatch.
+
+Order (the cheap, security-relevant steps run before anything is stored or processed):
+signature → not ours? (dropped, not stored) → duplicate Message-Id? → store in inbox → process.
+"""
+
+import hashlib
+import hmac
+import json
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from email.utils import parseaddr
+from pathlib import Path
+
+from procurement_agent.config import BuyerConfig
+from procurement_agent.llm.client import LLM
+from procurement_agent.mail.addresses import parse_recipient
+from procurement_agent.models.quote import Attachment, WebhookPayload
+from procurement_agent.store import CaseStore
+
+MAX_SIGNATURE_AGE_SECONDS = 300
+
+
+class InvalidSignature(ValueError):
+    """The request did not come from Mailgun (bad, old or replayed signature)."""
+
+
+@dataclass
+class InboundResult:
+    status: str  # ignored_not_ours | duplicate | stored | quote | rejected
+    detail: str = ""
+    payload: WebhookPayload | None = None
+    mailbox: str | None = None
+    token: str | None = None
+    path: Path | None = None
+
+
+def verify_mailgun_signature(
+    timestamp: str, token: str, signature: str, signing_key: str, now: datetime, seen_tokens: Path
+) -> None:
+    """HMAC-SHA256(signing_key, timestamp + token) must equal signature; the timestamp must be
+    within 5 minutes of now; a token can be used once (replay protection)."""
+    if not (timestamp and token and signature and signing_key):
+        raise InvalidSignature("Missing signature fields or signing key")
+    expected = hmac.new(
+        signing_key.encode(), f"{timestamp}{token}".encode(), hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        raise InvalidSignature("Signature does not match")
+    try:
+        age = abs(now.timestamp() - int(timestamp))
+    except ValueError:
+        raise InvalidSignature("Invalid timestamp") from None
+    if age > MAX_SIGNATURE_AGE_SECONDS:
+        raise InvalidSignature("Timestamp outside the 5-minute window (too old or too new)")
+    seen_tokens.parent.mkdir(parents=True, exist_ok=True)
+    seen = set(seen_tokens.read_text().split()) if seen_tokens.exists() else set()
+    if token in seen:
+        raise InvalidSignature("Token already used (replay)")
+    with seen_tokens.open("a") as file:
+        file.write(token + "\n")
+
+
+def seen_tokens_path(store: CaseStore) -> Path:
+    return store.root / "mail" / "seen_tokens.txt"
+
+
+def payload_from_mailgun_form(form: dict, received_at: datetime) -> WebhookPayload:
+    """Mailgun 'forward' fields → WebhookPayload. Binary attachments are skipped for now."""
+    sender = parseaddr(form.get("from", ""))[1] or form.get("sender", "")
+    attachments = [
+        Attachment(name=str(name), content_type="text/plain", text=str(text))
+        for name, text in form.get("text_attachments", {}).items()
+    ]
+    return WebhookPayload(
+        from_email=sender,
+        to=form.get("To") or form.get("recipient", ""),
+        subject=form.get("subject", ""),
+        body=form.get("body-plain") or form.get("stripped-text", ""),
+        attachments=attachments,
+        received_at=received_at,
+        recipient=form.get("recipient"),
+        message_id=form.get("Message-Id") or form.get("message-id"),
+        in_reply_to=form.get("In-Reply-To") or form.get("in-reply-to"),
+    )
+
+
+def inbox_dir(store: CaseStore, mailbox: str) -> Path:
+    return store.root / "inbox" / mailbox
+
+
+def store_inbound(payload: WebhookPayload, mailbox: str, store: CaseStore) -> Path | None:
+    """Save the message in the mailbox's inbox. Same Message-Id already stored → None."""
+    folder = inbox_dir(store, mailbox)
+    folder.mkdir(parents=True, exist_ok=True)
+    key = payload.message_id or f"{payload.received_at.timestamp()}-{payload.from_email}"
+    path = folder / f"{_safe(key)}.json"
+    if path.exists():
+        return None
+    record = {"status": "stored", "detail": "", "payload": payload.model_dump(mode="json")}
+    path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def read_inbox(store: CaseStore, mailbox: str | None = None) -> list[dict]:
+    """Every stored message (newest last), with its mailbox, status and payload."""
+    root = store.root / "inbox"
+    if not root.exists():
+        return []
+    folders = [root / mailbox] if mailbox else sorted(p for p in root.iterdir() if p.is_dir())
+    records = []
+    for folder in folders:
+        for path in folder.glob("*.json"):
+            record = json.loads(path.read_text(encoding="utf-8"))
+            records.append({"mailbox": folder.name, **record})
+    return sorted(records, key=lambda r: r["payload"]["received_at"])
+
+
+def accept_inbound(
+    form: dict, store: CaseStore, config: BuyerConfig, now: datetime
+) -> InboundResult:
+    """The fast part (no LLM): route, dedup, store. Signature is checked by the caller."""
+    payload = payload_from_mailgun_form(form, now)
+    parsed = parse_recipient(payload.recipient or "", config.email)
+    if parsed is None:
+        return InboundResult("ignored_not_ours", "Recipient is not one of our addresses")
+    mailbox, token = parsed
+    path = store_inbound(payload, mailbox, store)
+    if path is None:
+        return InboundResult("duplicate", f"Message {payload.message_id} already received")
+    return InboundResult("stored", "", payload, mailbox, token, path)
+
+
+def process_inbound(result: InboundResult, store: CaseStore, config: BuyerConfig, llm: LLM) -> None:
+    """The slow part: a reply address (with token) goes to the quote workflow."""
+    from procurement_agent.workflow.quotes import receive_quote_webhook
+
+    if result.status != "stored" or result.token is None:
+        return
+    receipt = receive_quote_webhook(
+        result.payload, llm, store, config, now=result.payload.received_at
+    )
+    if receipt.rejected_reason:
+        result.status, result.detail = "rejected", receipt.rejected_reason
+    else:
+        result.status = "quote"
+        result.detail = f"{receipt.quote.quote_id} ({receipt.quote.status})"
+    _update_status(result)
+
+
+def handle_inbound(
+    form: dict, store: CaseStore, config: BuyerConfig, llm: LLM, now: datetime
+) -> InboundResult:
+    """accept + process in one call (CLI, tests). The server splits them (fast 200)."""
+    result = accept_inbound(form, store, config, now)
+    process_inbound(result, store, config, llm)
+    return result
+
+
+def _update_status(result: InboundResult) -> None:
+    record = json.loads(result.path.read_text(encoding="utf-8"))
+    record["status"], record["detail"] = result.status, result.detail
+    result.path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _safe(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", text).strip("._")[:150] or "message"

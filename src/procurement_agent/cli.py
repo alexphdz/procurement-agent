@@ -382,6 +382,34 @@ def cmd_outbox(args: argparse.Namespace) -> None:
         print(f"===== {path.name}\n{path.read_text(encoding='utf-8')}")
 
 
+def cmd_serve(args: argparse.Namespace) -> None:
+    """Webhook server for real email (Mailgun forwards inbound mail to it)."""
+    import uvicorn
+
+    from procurement_agent.server import INBOUND_PATH
+
+    print(f"Webhook: http://{args.host}:{args.port}{INBOUND_PATH}")
+    print(f"Expose it: cloudflared tunnel --url http://localhost:{args.port}")
+    print("Then use https://<tunnel host>" + INBOUND_PATH + " in the Mailgun route.\n")
+    uvicorn.run("procurement_agent.server:app", host=args.host, port=args.port)
+
+
+def cmd_inbox(args: argparse.Namespace) -> None:
+    from procurement_agent.mail.inbound import read_inbox
+
+    records = read_inbox(_store(), args.mailbox)
+    if not records:
+        print("Inbox is empty.")
+        return
+    for record in records:
+        payload = record["payload"]
+        print(
+            f"{payload['received_at'][:16]}  {record['mailbox']:<12} {record['status']:<8} "
+            f"from {payload['from_email']} to {payload.get('recipient') or payload['to']}"
+        )
+        print(f"    {payload['subject']}" + (f"  — {record['detail']}" if record["detail"] else ""))
+
+
 def cmd_delete(args: argparse.Namespace) -> None:
     from procurement_agent.workflow.intake import delete_case
 
@@ -487,6 +515,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("outbox", help="Show the messages sent for a case")
     p.add_argument("case_id")
     p.set_defaults(func=cmd_outbox)
+
+    p = sub.add_parser("serve", help="Run the webhook server for real email (Mailgun)")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
+    p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("inbox", help="List inbound emails stored in our mailboxes")
+    p.add_argument("--mailbox", help="Only this mailbox (e.g. pa-alexis)")
+    p.set_defaults(func=cmd_inbox)
 
     p = sub.add_parser("delete", help="Delete a case to try it again (audit history is kept)")
     p.add_argument("case_id")

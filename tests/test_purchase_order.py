@@ -257,7 +257,10 @@ def test_approve_and_send_writes_email_and_documents(store):
     paths = approve_and_send_po(case, "Alexis", store, load_buyer_config())
     assert case.state == CaseState.PO_SENT
     email = (store.outbox_dir / "PO-PR-26-9001" / "SUP-029.txt").read_text()
-    assert SUP_029 in email and "PO-PR-26-9001" in email and "9,900.00" in email
+    # Test phase: the fictitious supplier email is replaced by a test inbox.
+    to = next(line for line in email.splitlines() if line.startswith("To: "))
+    assert to.removeprefix("To: ") in load_buyer_config().email.test_supplier_inboxes
+    assert "PO-PR-26-9001" in email and "9,900.00" in email
     assert [p.suffix for p in paths] == [".pdf"]  # default purchase_order_formats
     assert store.read_audit(case.case_id)[-1].event == "po_sent"
 

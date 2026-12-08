@@ -1,0 +1,126 @@
+"""Outgoing email: one path for every RFQ/PO email. Simulated mode only records it in the
+outbox; Mailgun mode also delivers it, and only to allowed recipients (test phase)."""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, Protocol
+
+import httpx
+from dotenv import load_dotenv
+from pydantic import BaseModel
+
+from procurement_agent.config import EmailMode, EmailSettings
+from procurement_agent.store import CaseStore
+
+OUTBOX_FOLDER = {"rfq": "RFQ", "po": "PO"}  # runtime/outbox/<RFQ|PO>-<case_id>/<supplier>.txt
+
+
+class EmailBlocked(RuntimeError):
+    """A recipient is not in the allowlist: nothing was sent."""
+
+
+class EmailSendError(RuntimeError):
+    """The email provider refused or failed: the email was not sent."""
+
+
+class OutgoingEmail(BaseModel):
+    from_address: str
+    from_name: str
+    to: list[str]
+    reply_to: str | None = None
+    subject: str
+    text: str
+    kind: Literal["rfq", "po"]
+    case_id: str
+    supplier_id: str
+
+    @property
+    def from_header(self) -> str:
+        return f"{self.from_name} <{self.from_address}>"
+
+
+class EmailSender(Protocol):
+    def send(self, email: OutgoingEmail) -> str: ...
+
+
+@dataclass
+class DeliveryResult:
+    recorded_path: Path
+    sent: bool  # False in simulated mode
+    message_id: str | None = None
+
+
+class MailgunSender:
+    """Sends through the Mailgun HTTP API (POST /v3/<domain>/messages)."""
+
+    def __init__(
+        self, api_key: str, domain: str, api_base: str, client: httpx.Client | None = None
+    ):
+        self.api_key, self.domain = api_key, domain
+        self.api_base = api_base.rstrip("/")
+        self.client = client or httpx.Client(timeout=30)
+
+    @classmethod
+    def from_env(cls) -> "MailgunSender":
+        load_dotenv()
+        names = ("MAILGUN_API_KEY", "MAILGUN_DOMAIN", "MAILGUN_API_BASE")
+        values = {name: os.environ.get(name, "").strip() for name in names}
+        missing = [name for name, value in values.items() if not value]
+        if missing:
+            raise RuntimeError(f"Missing in .env: {', '.join(missing)} (see docs/email-setup.md)")
+        return cls(*values.values())
+
+    def send(self, email: OutgoingEmail) -> str:
+        data: dict[str, str | list[str]] = {
+            "from": email.from_header,
+            "to": email.to,
+            "subject": email.subject,
+            "text": email.text,
+        }
+        if email.reply_to:
+            data["h:Reply-To"] = email.reply_to
+        response = self.client.post(
+            f"{self.api_base}/v3/{self.domain}/messages", auth=("api", self.api_key), data=data
+        )
+        if response.status_code >= 300:
+            raise EmailSendError(f"Mailgun answered {response.status_code}: {response.text}")
+        return response.json().get("id", "")
+
+
+def check_allowed(recipients: list[str], settings: EmailSettings) -> None:
+    """Mailgun mode only: every recipient must be allowed (exact address, case-insensitive)."""
+    if settings.mode != EmailMode.MAILGUN:
+        return
+    allowed = {address.casefold() for address in settings.allowed_recipients}
+    blocked = [r.casefold() for r in recipients if r.casefold() not in allowed]
+    if blocked:
+        raise EmailBlocked(f"Recipients not in allowed_recipients: {blocked}")
+
+
+def deliver(
+    email: OutgoingEmail,
+    settings: EmailSettings,
+    store: CaseStore,
+    sender: EmailSender | None = None,
+) -> DeliveryResult:
+    """Send (Mailgun mode) and record in the outbox. The outbox holds only what was sent:
+    a blocked or failed email is not recorded."""
+    message_id = None
+    if settings.mode == EmailMode.MAILGUN:
+        check_allowed(email.to, settings)
+        message_id = (sender or MailgunSender.from_env()).send(email)
+    path = record_email(email, store)
+    return DeliveryResult(recorded_path=path, sent=message_id is not None, message_id=message_id)
+
+
+def record_email(email: OutgoingEmail, store: CaseStore) -> Path:
+    folder = store.outbox_dir / f"{OUTBOX_FOLDER[email.kind]}-{email.case_id}"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{email.supplier_id}.txt"
+    headers = [f"From: {email.from_header}", f"To: {', '.join(email.to)}"]
+    if email.reply_to:
+        headers.append(f"Reply-To: {email.reply_to}")
+    headers.append(f"Subject: {email.subject}")
+    path.write_text("\n".join(headers) + "\n\n" + email.text, encoding="utf-8")
+    return path
