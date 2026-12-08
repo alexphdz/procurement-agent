@@ -90,7 +90,7 @@ src/procurement_agent/
 ## Outside `src/`
 - `config/llm_prices.json` — USD per million tokens per model (input, output, cache); no prices in code
 - `config/buyer.json` — buyer settings (company sites, currency per country, DAP, response days, 2–4 suppliers)
-- `data/suppliers.json` — simulated supplier database (29 fictitious suppliers, 1 inactive)
+- `data/suppliers.json` — simulated supplier database (31 fictitious suppliers, 1 inactive)
 - `sandbox/` — local Streamlit UI to WATCH the agent (observation only, `SPEC.md`, `app.py`); no business logic
 - `demo/requests/` + `demo/README.md` — fictitious requests (one per intake action) and the step-by-step walkthrough
 - `scripts/try_intake.py` — one-shot intake on any file (no case created)
@@ -206,3 +206,11 @@ functions as the CLI; slow work runs in background jobs. Live work: `workflow/jo
 
 Draft PO: `render_purchase_order_draft` renders the current PO on demand (never stored) with a
 "DRAFT - NOT VALID" title and PDF watermark; `/api/cases/<id>/po-draft?format=` while PO_PENDING_APPROVAL.
+
+## Phase 14: invite more suppliers
+`workflow/invitations.invite_suppliers`: from RFQ_SENT / RECEIVING_QUOTES / QUOTES_INSUFFICIENT /
+COMPARISON_READY the buyer's "Approve and send" creates a new RFQ version (more suppliers, new
+deadline) approved on its hash, sends only to the new suppliers (`send_rfq(only=…)`), keeps the
+quotes and reopens reception (comparison back to DRAFT). Rolls back if nothing could be sent.
+Candidates: the RFQ's searched category. Suppliers typed by hand: `tools/suppliers.add_supplier`
+→ `runtime/suppliers_added.json` (IDs SUP-A###), merged by `load_suppliers`. CLI `procure invite`.

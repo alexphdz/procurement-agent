@@ -469,6 +469,27 @@ def cmd_serve(args: argparse.Namespace) -> None:
     uvicorn.run("procurement_agent.server:app", host=args.host, port=args.port)
 
 
+def cmd_invite(args: argparse.Namespace) -> None:
+    """Invite more suppliers to a sent RFQ (the command is the buyer's approval)."""
+    from datetime import date
+
+    from procurement_agent.config import load_buyer_config
+    from procurement_agent.workflow.invitations import candidate_suppliers, invite_suppliers
+
+    store, config = _store(), load_buyer_config()
+    case = store.load(args.case_id)
+    if not args.supplier_ids:
+        print(f"Suppliers that could be invited to {case.case_id}:")
+        for s in candidate_suppliers(case, config):
+            print(f"  {s.id:<10} {s.name} ({s.city}, {s.country})")
+        return
+    case = invite_suppliers(case, args.supplier_ids, args.by, store, config, date.today())
+    print(
+        f"Invited {', '.join(args.supplier_ids)} → {case.state}, "
+        f"answer by {case.current_rfq.response_deadline}"
+    )
+
+
 def cmd_check_deadlines(args: argparse.Namespace) -> None:
     """Close quote reception of every case whose RFQ response deadline has passed."""
     from datetime import UTC, datetime
@@ -606,6 +627,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("reprocess", help="Process a stored inbound email again (by Message-Id)")
     p.add_argument("message_id", help="Message-Id or a unique part of it")
     p.set_defaults(func=cmd_reprocess)
+
+    p = sub.add_parser("invite", help="Invite more suppliers to a sent RFQ (no IDs: list them)")
+    p.add_argument("case_id")
+    p.add_argument("supplier_ids", nargs="*")
+    p.add_argument("--by", required=False, default="", help="Your name (the approval)")
+    p.set_defaults(func=cmd_invite)
 
     p = sub.add_parser("check-deadlines", help="Close quote reception of overdue RFQs")
     p.set_defaults(func=cmd_check_deadlines)

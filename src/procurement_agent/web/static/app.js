@@ -9,6 +9,7 @@ let lastRender = "";          // JSON of the data last rendered (skip identical 
 let previousCards = {};       // case_id → status signature, to flash cards that changed
 let seenEvents = null;        // activity events already shown, to animate new ones
 const openSections = {};      // case_id → set of open section keys (kept across refreshes)
+const invites = {};           // case_id → { open, data } of the "invite more suppliers" panel
 
 // --- Helpers --------------------------------------------------------------------------------
 
@@ -190,7 +191,9 @@ function renderCase(detail) {
     open.column = detail.card.column;
   }
   const typed = {};
-  view.querySelectorAll("[data-keep]").forEach((el) => { typed[el.dataset.keep] = el.type === "radio" ? (el.checked ? el.value : typed[el.dataset.keep]) : el.value; });
+  view.querySelectorAll("[data-keep]").forEach((el) => {
+    if (el.type === "radio") { if (el.checked) typed[el.dataset.keep] = el.value; } else typed[el.dataset.keep] = el.type === "checkbox" ? el.checked : el.value;
+  });
   const sameAction = view.dataset.action === `${id}|${detail.card.action}`;
   lastRender = key;
 
@@ -208,6 +211,7 @@ function renderCase(detail) {
       <span class="spacer"></span>${statusBadge}</div>
     <div class="panel"><div class="steps">${detail.steps.map(stepHtml).join("")}</div></div>
     ${nowPanel(detail)}
+    ${invitePanel(detail)}
     ${sections(detail).map(([k, title, body]) => `<details class="section" data-key="${k}" ${open.has(k) ? "open" : ""}><summary>${title}</summary><div class="body">${body}</div></details>`).join("")}
   </div>`;
   view.dataset.action = `${id}|${card.action}`;
@@ -216,7 +220,8 @@ function renderCase(detail) {
     view.querySelectorAll("[data-keep]").forEach((el) => {
       const value = typed[el.dataset.keep];
       if (value === undefined) return;
-      if (el.type === "radio") el.checked = el.value === value; else el.value = value;
+      if (el.type === "radio") el.checked = el.value === value;
+      else if (el.type === "checkbox") el.checked = value; else el.value = value;
     });
   }
   bindActions(detail);
@@ -230,6 +235,36 @@ function defaultOpen(detail) {
 function stepHtml(step, index) {
   const mark = step.status === "done" ? "✓" : step.status === "stopped" ? "!" : index + 1;
   return `<div class="step ${step.status}"><div class="mark">${mark}</div>${esc(step.label)}</div>`;
+}
+
+// "Invite more suppliers" (Phase 14): same RFQ to more suppliers; the click is the approval.
+function invitePanel(detail) {
+  if (!detail.can_invite || detail.card.busy) return "";
+  const state = invites[detail.card.case_id] || {};
+  if (!state.open) {
+    return `<div class="panel row"><span class="muted">Too few or no comparable quotes? Send the same RFQ to more suppliers.</span>
+      <span class="spacer"></span><button class="btn" data-do="invite-open">+ Invite more suppliers</button></div>`;
+  }
+  if (!state.data) return '<div class="panel muted">Loading suppliers…</div>';
+  const list = state.data.suppliers.length
+    ? state.data.suppliers.map((s) => `<label class="pickline"><input type="checkbox" data-keep="inv-${esc(s.id)}" value="${esc(s.id)}">
+        <b>${esc(s.name)}</b> <span class="muted small">${esc(s.city)}, ${esc(s.country)}${s.lead_time_days ? ` · ${s.lead_time_days} d lead time` : ""}${s.added_by_buyer ? " · added by you" : ""}</span></label>`).join("")
+    : '<p class="muted small">No other supplier of this category in the database. Add one below.</p>';
+  const options = state.data.categories.map((c) => `<option value="${esc(c)}">${esc(c.replace(/_/g, " "))}</option>`).join("");
+  return `<div class="panel action-panel"><h2>Invite more suppliers</h2>
+    <p class="muted small">They receive the same RFQ (same items and terms) with a new deadline. Suppliers already invited are not emailed again and their quotes are kept. Reception reopens and the comparison is redone with everyone.</p>
+    ${list}
+    <h3 style="font-size:13px;margin:12px 0 6px">Or add a supplier by hand <span class="muted small">(saved for next time)</span></h3>
+    <div class="grid-form">
+      <input type="text" data-keep="new-name" placeholder="Company name">
+      <input type="text" data-keep="new-email" placeholder="Email">
+      <input type="text" data-keep="new-city" placeholder="City (optional)">
+      <input type="text" data-keep="new-country" placeholder="Country (MX, US…)" maxlength="2">
+      <select data-keep="new-category">${options}</select>
+    </div>
+    <p class="error" id="invite-error" hidden></p>
+    <div class="row end"><button class="btn" data-do="invite-cancel">Cancel</button>
+      <button class="btn primary" data-do="invite-send">Approve and send</button></div></div>`;
 }
 
 // What is happening now: the buyer's decision, the agent working, or a problem.
@@ -430,6 +465,31 @@ function bindActions(detail) {
   const reason = (kind) => view.querySelector(`[data-keep="${kind}-reason"]`)?.value.trim() || null;
 
   on("rfq-approve", (b) => run(b, "approve-rfq", {}, "RFQ approved: sending it to the suppliers"));
+
+  const caseId = detail.card.case_id;
+  on("invite-open", async () => {
+    invites[caseId] = { open: true };
+    lastRender = ""; renderCase(detail);
+    try { invites[caseId].data = await api(`/api/cases/${id}/candidates`); } catch (e) { toast(e.message, true); }
+    lastRender = ""; renderCase(detail);
+  });
+  on("invite-cancel", () => { delete invites[caseId]; lastRender = ""; renderCase(detail); });
+  on("invite-send", async (button) => {
+    const value = (k) => view.querySelector(`[data-keep="${k}"]`)?.value.trim() || "";
+    const ids = [...view.querySelectorAll('input[data-keep^="inv-"]:checked')].map((c) => c.value);
+    const typed = value("new-name") || value("new-email");
+    const body = { supplier_ids: ids, new_suppliers: typed ? [{ name: value("new-name"), email: value("new-email"),
+      city: value("new-city"), country: value("new-country"), category: value("new-category") }] : [] };
+    const errorEl = document.getElementById("invite-error");
+    if (!ids.length && !typed) { errorEl.textContent = "Select at least one supplier or add one"; errorEl.hidden = false; return; }
+    button.disabled = true;
+    try {
+      const result = await post(`/api/cases/${id}/invite`, body);
+      delete invites[caseId];
+      toast(`RFQ sent to ${result.supplier_ids.length} more supplier(s): reception reopened`);
+      lastRender = ""; await refresh();
+    } catch (e) { errorEl.textContent = e.message; errorEl.hidden = false; button.disabled = false; }
+  });
   on("rfq-reject", reveal("rfq"));
   on("rfq-reject-confirm", (b) => run(b, "reject-rfq", { reason: reason("rfq") }, "RFQ rejected"));
   on("po-approve", (b) => run(b, "approve-po", {}, "PO approved: sending it"));

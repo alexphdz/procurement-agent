@@ -202,19 +202,26 @@ def simulate_replies(
     seed: int = 0,
     quirks: dict[str, Quirk] | None = None,
     on_reply: Callable[[SimulatedReply], None] = lambda reply: None,
+    supplier_ids: list[str] | None = None,
 ) -> list[SimulatedReply]:
-    """Every invited supplier answers (or not) through the real webhook, in time order;
-    then the clock moves past the deadline so the closing rule runs."""
+    """Every invited supplier (or only `supplier_ids`, e.g. invited later) answers or not
+    through the real webhook, in time order; then the clock moves past the deadline so the
+    closing rule runs."""
     case = store.load(case_id)
-    if case.state != CaseState.RFQ_SENT:
+    if case.state not in (CaseState.RFQ_SENT, CaseState.RECEIVING_QUOTES):
         raise ValueError(f"Case {case_id} is {case.state}: simulation needs a sent RFQ")
     rfq = case.current_rfq
     suppliers = {s.id: s for s in load_suppliers()}
     all_facts = [
         choose_facts(rfq, suppliers[sid], config, seed, (quirks or {}).get(sid))
-        for sid in rfq.supplier_ids
+        for sid in (supplier_ids if supplier_ids is not None else rfq.supplier_ids)
     ]
-    _save_facts(case_id, all_facts, store)
+    earlier = [
+        f
+        for f in load_facts(case_id, store)
+        if f.supplier_id not in {f.supplier_id for f in all_facts}
+    ]
+    _save_facts(case_id, earlier + all_facts, store)
 
     replies = []
     for facts in sorted(all_facts, key=lambda f: f.received_at):

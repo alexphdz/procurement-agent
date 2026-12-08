@@ -189,3 +189,10 @@ dialog h2 { margin-bottom: 4px; }
 @keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(194, 106, 0, .45); } 100% { box-shadow: 0 0 0 10px rgba(194, 106, 0, 0); } }
 @keyframes ring-work { 0% { box-shadow: 0 0 0 0 rgba(124, 77, 255, .5); } 100% { box-shadow: 0 0 0 10px rgba(124, 77, 255, 0); } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+
+.pickline { display: block; padding: 6px 4px; border-bottom: 1px solid #f0f1f4; cursor: pointer; }
+.pickline:hover { background: #fafbfc; }
+.pickline input { margin-right: 8px; }
+.grid-form { display: grid; grid-template-columns: 2fr 2fr 1.2fr 1fr 1.5fr; gap: 8px; }
+.grid-form select { font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+@media (max-width: 800px) { .grid-form { grid-template-columns: 1fr; } }

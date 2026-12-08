@@ -528,5 +528,39 @@
     "currency": "MXN",
     "default_incoterm": "DDP",
     "active": false
+  },
+  {
+    "id": "SUP-030",
+    "name": "Seguridad Total del Norte",
+    "email": "cotizaciones@seguridadtotal.example",
+    "country": "MX",
+    "city": "Monterrey",
+    "categories": [
+      "safety_ppe"
+    ],
+    "serves_countries": [
+      "MX"
+    ],
+    "lead_time_days": 4,
+    "currency": "MXN",
+    "default_incoterm": "DAP",
+    "active": true
+  },
+  {
+    "id": "SUP-031",
+    "name": "EPP Industrial del Bajío",
+    "email": "ventas@eppbajio.example",
+    "country": "MX",
+    "city": "Querétaro",
+    "categories": [
+      "safety_ppe"
+    ],
+    "serves_countries": [
+      "MX"
+    ],
+    "lead_time_days": 6,
+    "currency": "MXN",
+    "default_incoterm": "DAP",
+    "active": true
   }
 ]

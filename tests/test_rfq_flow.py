@@ -20,7 +20,7 @@ from procurement_agent.workflow.approvals import approve_rfq, edit_rfq, reject_r
 
 TODAY = date(2026, 12, 4)
 PPE = SupplierCategory.SAFETY_PPE
-PPE_MX = ["SUP-026", "SUP-029"]  # active safety_ppe suppliers serving MX in data/suppliers.json
+PPE_MX = ["SUP-026", "SUP-029", "SUP-030", "SUP-031"]
 
 
 @pytest.fixture
@@ -245,7 +245,7 @@ def test_send_writes_one_message_per_supplier_and_closes(store, config):
     paths = send_rfq(case, store)
 
     assert case.state == CaseState.RFQ_SENT
-    assert len(paths) == 2
+    assert len(paths) == len(PPE_MX)
     message = paths[0].read_text(encoding="utf-8")
     assert "Please quote." in message
     assert "40 BOX" in message and "Nitrile gloves" in message

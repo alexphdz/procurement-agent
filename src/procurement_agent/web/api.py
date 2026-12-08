@@ -27,6 +27,7 @@ from procurement_agent.store import CaseStore
 from procurement_agent.tools.rfq import RfqError
 from procurement_agent.tools.suppliers import load_suppliers
 from procurement_agent.web import views
+from procurement_agent.workflow.invitations import INVITABLE
 from procurement_agent.workflow.jobs import Job, JobTracker, busy_cases
 
 STATIC = Path(__file__).parent / "static"
@@ -45,6 +46,19 @@ class Decision(BaseModel):
 class Choice(BaseModel):
     supplier_id: str
     reason: str | None = None
+
+
+class NewSupplier(BaseModel):
+    name: str
+    email: str
+    country: str
+    category: str
+    city: str = ""
+
+
+class Invitation(BaseModel):
+    supplier_ids: list[str] = []
+    new_suppliers: list[NewSupplier] = []
 
 
 def install(
@@ -119,6 +133,7 @@ def install(
             "cost": summarize(UsageLog(store.root / "usage.jsonl").read(), case_id=case_id),
             "files": files,
             "po_formats": [str(f) for f in get_config().purchase_order_formats],
+            "can_invite": case.state in INVITABLE,
         }
 
     @api.get("/cases/{case_id}/files/{name}")
@@ -226,24 +241,86 @@ def install(
         return {"status": "approved"}
 
     def _send_rfq(case_id, store, config, job, tracker) -> None:
-        from procurement_agent.simulation.suppliers import simulate_replies
         from procurement_agent.tools.rfq import send_rfq
 
         send_rfq(store.load(case_id), store, config)
         if config.email.mode == EmailMode.SIMULATED:  # demo: suppliers reply by themselves
-            suppliers = {s.id: s.name for s in load_suppliers()}
-            tracker.update(job, label="Suppliers are replying (simulated)")
-            simulate_replies(
-                case_id,
-                get_llm(),
-                store,
-                config,
-                on_reply=lambda reply: tracker.update(
-                    job,
-                    label=f"{suppliers.get(reply.facts.supplier_id, 'Supplier')}"
-                    f" {'replied' if reply.payload else 'did not reply'}",
-                ),
+            _simulate(case_id, store, config, job, tracker)
+
+    def _simulate(case_id, store, config, job, tracker, only=None) -> None:
+        from procurement_agent.simulation.suppliers import simulate_replies
+
+        suppliers = {s.id: s.name for s in load_suppliers()}
+        tracker.update(job, label="Suppliers are replying (simulated)")
+        simulate_replies(
+            case_id,
+            get_llm(),
+            store,
+            config,
+            supplier_ids=only,
+            on_reply=lambda r: tracker.update(
+                job,
+                label=f"{suppliers.get(r.facts.supplier_id, 'Supplier')}"
+                f" {'replied' if r.payload else 'did not reply'}",
+            ),
+        )
+
+    @api.get("/cases/{case_id}/candidates")
+    def candidates(case_id: str) -> dict[str, Any]:
+        """Who else could be invited (Phase 14), and the categories for a new supplier."""
+        from procurement_agent.models import SupplierCategory
+        from procurement_agent.workflow.invitations import candidate_suppliers, rfq_categories
+
+        case = load(get_store(), case_id)
+        if case.state not in INVITABLE:
+            return {"allowed": False, "suppliers": [], "categories": []}
+        main = rfq_categories(case)  # the RFQ's category first in the new-supplier form
+        categories = main + sorted(str(c) for c in SupplierCategory if str(c) not in main)
+        return {
+            "allowed": True,
+            "suppliers": [
+                {
+                    "id": s.id,
+                    "name": s.name,
+                    "city": s.city,
+                    "country": s.country,
+                    "lead_time_days": s.lead_time_days,
+                    "added_by_buyer": s.id.startswith("SUP-A"),
+                }
+                for s in candidate_suppliers(case, get_config())
+            ],
+            "categories": categories,
+        }
+
+    @api.post("/cases/{case_id}/invite")
+    def invite(case_id: str, body: Invitation, background: BackgroundTasks) -> dict[str, Any]:
+        """The buyer's "Approve and send": new suppliers get the same RFQ; reception reopens."""
+        from procurement_agent.tools.suppliers import add_supplier
+        from procurement_agent.workflow.invitations import invite_suppliers
+
+        store, config = get_store(), get_config()
+        ids = list(body.supplier_ids)
+        for new in body.new_suppliers:
+            try:
+                ids.append(
+                    add_supplier(new.name, new.email, new.country, new.category, new.city).id
+                )
+            except ValueError as error:
+                raise HTTPException(409, str(error)) from error
+        _gate(
+            lambda: invite_suppliers(
+                load(store, case_id), ids, buyer(config), store, config, today()
             )
+        )
+        if config.email.mode == EmailMode.SIMULATED:  # demo: the new suppliers reply by themselves
+            _background(
+                background,
+                store,
+                case_id,
+                "New suppliers are replying (simulated)",
+                lambda job, t: _simulate(case_id, store, config, job, t, ids),
+            )
+        return {"status": "invited", "supplier_ids": ids}
 
     @api.post("/cases/{case_id}/reject-rfq")
     def reject_rfq(case_id: str, body: Decision) -> dict[str, str]:

@@ -132,8 +132,10 @@ def send_rfq(
     store: CaseStore,
     config: BuyerConfig | None = None,
     sender: EmailSender | None = None,
+    only: list[str] | None = None,
 ) -> list[Path]:
     """Send the approved RFQ, called by code after approval. Never an agent tool.
+    `only`: send just to these suppliers (invited later; the others already have it).
 
     Refuses unless the case is approved and the RFQ is exactly the content that was approved.
     Each supplier gets its own reply address (token → supplier, stored on the case). In Mailgun
@@ -152,7 +154,7 @@ def send_rfq(
     all_ids = [s.id for s in suppliers]
     tokens: dict[str, str] = {}
     emails = []
-    for supplier_id in rfq.supplier_ids:
+    for supplier_id in only if only is not None else rfq.supplier_ids:
         token = new_reply_token()
         while token in tokens or token in case.reply_tokens:
             token = new_reply_token()

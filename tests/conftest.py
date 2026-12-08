@@ -5,8 +5,10 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def llm_settings(monkeypatch):
+def llm_settings(monkeypatch, tmp_path):
     monkeypatch.setenv("PROCURE_LLM_MODEL", "test-model")
     monkeypatch.setenv("PROCURE_LLM_MAX_TOKENS", "1000")
     # Tests never send real email, whatever the local .env says.
     monkeypatch.setenv("PROCURE_EMAIL_MODE", "simulated")
+    # Nothing a test does may touch the real runtime/ folder (usage log, added suppliers…).
+    monkeypatch.setenv("PROCURE_RUNTIME_DIR", str(tmp_path / "runtime-env"))
