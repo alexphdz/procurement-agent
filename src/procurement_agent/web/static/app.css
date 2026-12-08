@@ -231,3 +231,7 @@ body.chat-open #view { margin-right: 400px; }
 .chat-form textarea { resize: none; }
 .chat-empty { color: var(--muted); font-size: 13px; padding: 8px; }
 .chat-empty li { margin: 4px 0; cursor: pointer; color: var(--accent); }
+.proposal.decision { border-color: var(--accent); background: #f7faff; }
+.proposal table { font-size: 12.5px; }
+.proposal input[type=text] { margin-top: 6px; font-size: 13px; }
+.files { display: flex; flex-wrap: wrap; gap: 6px; }

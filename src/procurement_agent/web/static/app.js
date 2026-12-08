@@ -728,6 +728,7 @@ async function refreshChat() {
   document.getElementById("chat-thinking").hidden = !data.thinking;
   const key = JSON.stringify(data.messages);
   if (key === chatRendered) return;
+  if (chatLog.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
   const atBottom = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 60;
   chatRendered = key;
   chatLog.innerHTML = data.messages.length ? data.messages.map(messageHtml).join("")
@@ -740,6 +741,12 @@ async function refreshChat() {
 
 function messageHtml(m) {
   const time = `<span class="meta">${clock(m.at)}${m.focus ? ` · ${esc(m.focus)}` : ""}</span>`;
+  if (m.proposal && m.proposal.kind === "files") {
+    const p = m.proposal;
+    return `<div class="proposal done"><div class="small"><b>Documents</b> · <a class="mono" href="#/cases/${encodeURIComponent(p.case_id)}">${esc(p.case_id)}</a></div>
+      <div class="files">${p.facts.files.map((f) => `<a class="btn" href="${esc(f.url)}">⬇ ${esc(f.name)}</a>`).join("")}</div></div>`;
+  }
+  if (m.proposal && m.proposal.kind === "decision") return decisionHtml(m.proposal);
   if (m.proposal) {
     const p = m.proposal;
     const label = p.action === "invite_suppliers" ? "Approve and send" : "Confirm";
@@ -756,10 +763,51 @@ function messageHtml(m) {
   return `<div class="msg ${m.role}${bad ? " bad" : ""}">${text}${m.role === "system" ? "" : time}</div>`;
 }
 
+// A decision card: the exact content (built by code) and the buyer's button.
+function decisionHtml(p) {
+  const f = p.facts;
+  const head = `<div class="small"><b>Your decision</b> · <a class="mono" href="#/cases/${encodeURIComponent(p.case_id)}">${esc(p.case_id)}</a></div><div class="what"><b>${esc(p.summary)}</b></div>`;
+  let body = "";
+  let button = "Approve and send";
+  if (p.action === "approve_rfq") {
+    body = `<div class="small">To: ${f.suppliers.map((s) => esc(s.name)).join(", ")}<br>${esc(f.delivery)} · ${esc(f.terms)} · answer by ${esc(f.response_deadline)}</div>
+      <table>${f.items.map((i) => `<tr><td>${esc(i.description)}${i.specifications ? `<div class="muted small">${esc(i.specifications)}</div>` : ""}</td><td class="num">${esc(i.quantity)} ${esc(i.unit)}</td></tr>`).join("")}</table>
+      <details><summary class="small muted">Message to suppliers</summary><pre class="message">${esc(f.message)}</pre></details>`;
+  } else if (p.action === "choose_supplier") {
+    button = "Choose and draft the PO";
+    body = `<table>${f.rows.map((r) => `<tr><td><input type="radio" name="pick-${p.id}" value="${esc(r.supplier_id)}" data-rank="${r.rank ?? ""}" ${r.rank === 1 ? "checked" : ""}></td>
+        <td>${r.rank ?? "—"}</td><td>${esc(r.supplier)}${r.notes.length ? `<div class="small" style="color:var(--bad)">${r.notes.map(esc).join("; ")}</div>` : ""}</td>
+        <td class="num">${money(r.total, r.currency)}</td><td class="num">${r.lead_time_days ?? "—"} d</td></tr>`).join("")}</table>
+      <input type="text" data-reason="${p.id}" placeholder="Reason (required if not #1)">`;
+  } else if (p.action === "approve_po") {
+    body = `<div class="small">${esc(f.supplier)} · ${esc(f.payment_terms || "")} · ${esc(f.incoterm)} · lead time ${f.lead_time_days ?? "—"} d</div>
+      <table>${f.lines.map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${esc(l.quantity)} ${esc(l.unit)}</td><td class="num">${money(l.line_total)}</td></tr>`).join("")}
+      <tr><td><b>Total</b></td><td></td><td class="num"><b>${money(f.total, f.currency)}</b></td></tr></table>
+      ${f.warnings.map((w) => `<div class="small" style="color:var(--bad)">⚠ ${esc(w)}</div>`).join("")}
+      <a class="btn" href="${esc(f.draft_url)}">⬇ Draft PO (PDF)</a>`;
+  } else if (p.action === "send_questions") {
+    body = `<div class="small">To: ${f.to ? esc(f.to) : `<input type="text" data-to="${p.id}" placeholder="requester@company.com">`}<br>Subject: ${esc(f.subject)}</div>
+      <pre class="message">${esc(f.body)}</pre>`;
+  }
+  const state = { PENDING: "", CONFIRMED: "running", DONE: "done", FAILED: "failed", CANCELLED: "cancelled", EXPIRED: "cancelled" }[p.status];
+  const footer = p.status === "PENDING"
+    ? `<div class="row end" style="margin-top:6px"><button class="btn" data-proposal="${p.id}" data-decision="cancel">Not now</button>
+       <button class="btn primary" data-proposal="${p.id}" data-decision="confirm">${button}</button></div>`
+    : `<span class="badge ${p.status === "DONE" ? "ok" : p.status === "FAILED" ? "bad" : p.status === "CONFIRMED" ? "work" : "demo"}">${p.status === "CONFIRMED" ? "running…" : p.status === "EXPIRED" ? "expired — the draft changed" : p.status.toLowerCase()}</span>`;
+  return `<div class="proposal decision ${state}">${head}${body}${footer}</div>`;
+}
+
 async function decide(id, decision, button) {
   button.disabled = true;
+  const decided = {};
+  const picked = chatLog.querySelector(`input[name="pick-${id}"]:checked`);
+  if (picked) decided.supplier_id = picked.value;
+  const reason = chatLog.querySelector(`[data-reason="${id}"]`)?.value.trim();
+  if (reason) decided.reason = reason;
+  const to = chatLog.querySelector(`[data-to="${id}"]`)?.value.trim();
+  if (to) decided.to = to;
   try {
-    await post(`/api/chat/proposals/${id}/${decision}`);
+    await post(`/api/chat/proposals/${id}/${decision}`, decision === "confirm" ? decided : undefined);
     if (decision === "confirm") toast("Confirmed: running in the background");
   } catch (e) { toast(e.message, true); }
   chatRendered = ""; refreshChat(); lastRender = ""; refresh();

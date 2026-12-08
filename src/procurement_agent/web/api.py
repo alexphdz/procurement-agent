@@ -556,7 +556,11 @@ def install(
         return {"status": "thinking"}
 
     @api.post("/chat/proposals/{proposal_id}/confirm")
-    def chat_confirm(proposal_id: str, background: BackgroundTasks) -> dict[str, str]:
+    def chat_confirm(
+        proposal_id: str, background: BackgroundTasks, decided: dict | None = None
+    ) -> dict[str, str]:
+        """Confirm a proposal, or make the decision of a decision card (`decided`: the buyer's
+        input such as supplier_id, reason, to)."""
         from procurement_agent.chat.actions import confirm_proposal, run_proposal
         from procurement_agent.chat.store import ChatStore
 
@@ -566,7 +570,7 @@ def install(
 
         def confirm() -> None:
             nonlocal proposal
-            proposal = confirm_proposal(proposal_id, chat, store)
+            proposal = confirm_proposal(proposal_id, chat, store, decided or {})
 
         _gate(confirm)
         _background(

@@ -73,6 +73,17 @@ TOOLS: dict[str, tuple[str, type[BaseModel]]] = {
         CaseInput,
     ),
     "get_ai_costs": ("AI cost in USD (all cases, or one case) by purpose.", CostInput),
+    "show_decision_card": (
+        "Show the buyer a card to make the decision the case is waiting for "
+        "(approve and send the RFQ, choose the supplier, approve and send the "
+        "PO, send questions to the requester). The card shows the exact "
+        "content; the BUYER decides by clicking. One card per case.",
+        CaseInput,
+    ),
+    "show_files": (
+        "Show the case documents (comparison reports, PO, draft PO) as download links.",
+        CaseInput,
+    ),
     "propose_rfq_changes": (
         "Propose redoing the RFQ draft with the buyer's comment (case "
         "waiting for RFQ approval). The buyer confirms.",
@@ -134,7 +145,30 @@ def execute_chat_tool(
             return ChatToolOutcome({k: summary[k] for k in ("calls", "cost_usd", "by_purpose")})
         case = _load(store, args.case_id)
         if name == "get_case":
-            return ChatToolOutcome(_case_detail(case, store, today))
+            detail = _case_detail(case, store, today)
+            detail["open_cards_in_chat"] = [  # cards shown to the buyer, not decided yet
+                f"{m.proposal.kind} {m.proposal.action}: {m.proposal.summary}"
+                for m in chat.messages()
+                if m.proposal
+                and m.proposal.case_id == case.case_id
+                and m.proposal.status == "PENDING"
+                and m.proposal.kind != "files"
+            ]
+            return ChatToolOutcome(detail)
+        if name in ("show_decision_card", "show_files"):
+            from procurement_agent.chat.decisions import decision_card, files_card
+
+            card = decision_card(case) if name == "show_decision_card" else files_card(case, store)
+            chat.add("agent", focus=focus, proposal=card)
+            return ChatToolOutcome(
+                {
+                    "card": card.summary,
+                    "note": "Shown to the buyer. The buyer decides on the card; do not repeat its "
+                    "content, just say what it is for."
+                    if card.kind == "decision"
+                    else "Download links shown to the buyer.",
+                }
+            )
         params = args.model_dump(exclude={"case_id"}, exclude_none=True)
         proposal = make_proposal(name, case, params)
         chat.add("agent", focus=focus, proposal=proposal)
@@ -295,7 +329,12 @@ def _case_detail(case: Case, store: CaseStore, today: date) -> dict:
         detail["invite_candidates"] = [
             {"id": s.id, "name": s.name, "city": s.city} for s in candidate_suppliers(case)
         ]
+    from procurement_agent.chat.decisions import decision_for
+
     detail["allowed_actions"] = allowed
+    detail["decision_waiting"] = decision_for(case)  # use show_decision_card for it
+    folder = store.root / "reports" / case.case_id
+    detail["documents"] = sorted(p.name for p in folder.iterdir()) if folder.exists() else []
     return detail
 
 

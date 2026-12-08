@@ -70,7 +70,8 @@ def _history_messages(history: list[ChatMessage]) -> list[dict]:
             out.append(
                 {
                     "role": "assistant",
-                    "content": f"[Proposal for {p.case_id}: {p.summary} — {p.status}]",
+                    "content": f"[Card shown to the buyer ({p.kind} {p.action}) for "
+                    f"{p.case_id}: {p.summary} — status {p.status}]",
                 }
             )
         elif message.text:

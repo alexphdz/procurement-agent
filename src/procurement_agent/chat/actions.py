@@ -121,14 +121,29 @@ def make_proposal(tool: str, case: Case, params: dict[str, Any]) -> Proposal:
     )
 
 
-def confirm_proposal(proposal_id: str, chat, store: CaseStore) -> Proposal:
-    """The buyer's Confirm: still valid now? Then it is marked to run."""
+def confirm_proposal(
+    proposal_id: str, chat, store: CaseStore, decided: dict[str, Any] | None = None
+) -> Proposal:
+    """The buyer's Confirm (or decision): still valid now? Then it is marked to run.
+    `decided`: the buyer's input on a decision card (supplier, reason, email)."""
+    from procurement_agent.chat.decisions import check_decision
+
     proposal = chat.proposal(proposal_id)
     if proposal is None:
         raise RfqError("Unknown proposal")
     if proposal.status != ProposalStatus.PENDING:
-        raise RfqError(f"This proposal is {proposal.status}")
-    validate(proposal.action, store.load(proposal.case_id), proposal.params)
+        raise RfqError(f"This card is {proposal.status}")
+    case = store.load(proposal.case_id)
+    if proposal.kind == "decision":
+        try:
+            check_decision(proposal, case, decided or {})
+        except RfqError as error:
+            if "changed" in str(error) or "no longer" in str(error):
+                chat.set_status(proposal_id, ProposalStatus.EXPIRED, str(error))
+            raise
+        chat.set_decided(proposal_id, decided or {})
+    else:
+        validate(proposal.action, case, proposal.params)
     chat.set_status(proposal_id, ProposalStatus.CONFIRMED)
     return proposal
 
@@ -143,11 +158,15 @@ def run_proposal(
     today: date,
 ) -> None:
     """Run a confirmed proposal (background job) and post the result in the chat."""
+    from procurement_agent.chat.decisions import execute_decision
     from procurement_agent.web.views import status
 
     proposal = chat.proposal(proposal_id)
     try:
-        _execute(proposal, by, store, config, llm, today)
+        if proposal.kind == "decision":
+            execute_decision(proposal, by, store, config, llm)
+        else:
+            _execute(proposal, by, store, config, llm, today)
     except Exception as error:  # reported to the buyer, never lost
         chat.set_status(proposal_id, ProposalStatus.FAILED, str(error))
         chat.add("system", f"✗ {proposal.case_id}: could not finish — {str(error)[:300]}")

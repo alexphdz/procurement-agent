@@ -69,6 +69,12 @@ class ChatStore:
                     message.proposal.status = status
                     message.proposal.result = result or message.proposal.result
 
+    def set_decided(self, proposal_id: str, decided: dict) -> None:
+        with self._locked() as messages:
+            for message in messages:
+                if message.proposal and message.proposal.id == proposal_id:
+                    message.proposal.decided = decided
+
     # "The agent is thinking" marker for the UI.
     def set_thinking(self, on: bool) -> None:
         if on:

@@ -241,3 +241,8 @@ token from the requester is applied with `correct_request_from_document`; other 
 Confirm runs the same workflow functions as the UI in a background job and posts "✓/✗" in the
 chat. History and proposals: `runtime/chat.json` (`chat/store.py`). Focus = the case page open.
 API: `/api/chat`, `/api/chat/proposals/<id>/confirm|cancel`; UI: right-hand panel.
+Decision cards (17b): `chat/decisions.py` — `show_decision_card` builds the card for the human
+gate the case waits for (approve RFQ / choose supplier / approve PO / send questions) with
+code-built facts and a content hash; Confirm re-checks the hash (EXPIRED if the draft changed)
+and runs the same functions as the case page. `show_files` lists the case documents. Rejecting
+a draft stays on the case page.
