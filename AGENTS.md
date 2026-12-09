@@ -31,7 +31,7 @@ as part of closing it, not as a separate step.
 - `context/`  durable context (the foundation) — read before any task
   - `constitution.md` invariant rules (approval first, the LLM does not calculate, etc.)
   - `decisions.md`    current domain decisions (currency, items, incoterms, limits)
-  - `roadmap.md`      pre-MVP phases and backlog
+  - `roadmap.md`      what is built, V1 (MVP) backlog, V2
   - `architecture.md` code map: where tools, LLM calls, prompts and rules live
   - `foundation/`     agent tools and eval set
 - `specs/`    one spec per feature (ephemeral context)
