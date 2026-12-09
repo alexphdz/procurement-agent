@@ -37,7 +37,6 @@ Plan: `specs/plan-database-memory-deploy.md`.
 ## Backlog (outside the pre-MVP for now)
 - **Search the email history** (semantic search over stored emails).
 - **Supplier suggestions** from the free-text description of a request.
-- **Request follow-ups**: corrections (e.g. C002 quantity 5000 → 6000) and duplicates (e.g. C029 resend). Detect by `request_id` and update/ignore.
 - **Contract release**: simulated `contracts.json` (supplier, items, price, validity, balance); validate the contract and draft the release PO with approval. Today it is only flagged `CONTRACT_RELEASE`.
 - **Mandatory specs per category**: deterministic checklist (e.g. pump → flow, head, material) to detect implicit gaps without relying on the LLM.
 - **Corrections and duplicates ✅ 2026-12-08**: follow-up messages update the case before the RFQ is sent, alert the buyer after; eval 4/4.
@@ -57,7 +56,8 @@ Plan: `specs/plan-database-memory-deploy.md`.
 - **Invite more suppliers ✅ 2026-12-08**: same RFQ to more suppliers (database or typed by hand), reception reopens.
 - **Draft PO download ✅ 2026-12-08**: watermarked draft in the configured formats before approval.
 - **Buyer UI ✅ 2026-12-08**: board + case page at /app, live work, human gates in the browser.
-- **Clarify / hold actions**: ask the requester for missing data and resume CLARIFY / HOLD cases when answered or approved (today they stop with no action).
+- **Hold actions**: resume HOLD cases when approved (CLARIFY is covered by questions to the requester).
+- **Visible result for a new request that is a follow-up**: when "+ New request" is recognized as a duplicate/correction of an existing case (e.g. a closed one), show it clearly instead of only in the activity (found while testing on 2026-12-09).
 - **Edit RFQ/PO text in the UI** and dismiss reviewed notices.
 - **Deadline scheduler ✅ 2026-12-08**: reception closes by itself after the deadline (`procure serve` every 15 min, `procure check-deadlines`).
 - **Supplier reminders**: remind suppliers who have not replied before the deadline.
