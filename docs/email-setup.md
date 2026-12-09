@@ -1,13 +1,9 @@
 # Email setup: Mailgun on quoly.app (test phase)
 
-The agent sends RFQs/POs and receives supplier replies through Mailgun, on the domain
-`quoly.app`, which is already verified in Mailgun (US region, free plan) and shared with the
-Quoly project. The two projects are separated by the address prefix:
-
-| Project | Addresses |
-|---|---|
-| Quoly | `rfq-qa-…@quoly.app` |
-| procurement-agent | `pa-…@quoly.app` (sender `pa-purchasing@quoly.app`, replies `pa-rfq-<case>-<token>@quoly.app`) |
+The agent sends RFQs/POs and receives supplier replies through Mailgun, on the test email domain
+configured in `config/buyer.json` → `email.address_domain` (verified in Mailgun, US region, free
+plan). Every address of this app starts with the prefix `pa-` (sender `pa-alexis@…`, replies
+`pa-alexis+<token>@…`).
 
 Mailgun does not host mailboxes: any address of a verified domain can send (API) and receive
 (route). You keep reading your normal inbox: you get a copy of every RFQ/PO.
@@ -21,7 +17,7 @@ Mailgun does not host mailboxes: any address of a verified domain can send (API)
 
 Why: the root domain has four MX records with the same priority (two Mailgun, two Private Email).
 With equal priorities, senders pick one at random, so part of the inbound mail went to the paused
-Private Email and was lost (this also affected Quoly's RFQ replies).
+Private Email and was lost.
 
 1. Namecheap → **Domain List** → **Manage** (`quoly.app`) → **Advanced DNS** → **Mail Settings**
    (it shows *Custom MX*).
@@ -52,7 +48,7 @@ SPF, DKIM and MX must be green. If any is not, tell me which one.
 | `MAILGUN_API_KEY` | Account menu (top right) → **API Security** / **API keys** → **Create API key**, name it `procurement-agent` (a key per project lets you revoke one without breaking the other). Copy it at creation: it is shown once. |
 | `MAILGUN_DOMAIN` | `quoly.app` |
 | `MAILGUN_API_BASE` | `https://api.mailgun.net` (US region) |
-| `MAILGUN_WEBHOOK_SIGNING_KEY` | **Send** → **Webhooks** (or **Sending** → **Webhooks**) → **HTTP webhook signing key** → **Show**. It is per account: the same value Quoly uses. |
+| `MAILGUN_WEBHOOK_SIGNING_KEY` | **Send** → **Webhooks** (or **Sending** → **Webhooks**) → **HTTP webhook signing key** → **Show**. It is per Mailgun account. |
 
 Add them to `.env` (git-ignored):
 ```
@@ -70,8 +66,8 @@ buyer email and every address that will play a supplier, and accept each confirm
 
 ## Step 5 — Inbound forwarding rule (done 2026-12-08, action changed to Forward to)
 
-The free plan's single *route* is Quoly's, so we use a **forwarding rule** instead (it did not
-count against the route limit):
+The free plan allows a single *route* and it was already in use, so we use a **forwarding rule**
+instead (it does not count against the route limit):
 
 1. Mailgun → **Receive** → **Receiving** → **Forwarding rules** → **Create forwarding rule**.
 2. **Recipient pattern**: `pa-*@quoly.app`
@@ -79,7 +75,6 @@ count against the route limit):
 4. **Destination**: `https://<tunnel host>/webhooks/mailgun/inbound`
 5. **Create**.
 
-Quoly's route (`rfq-qa-.*`) is untouched, so neither project receives the other's email.
 
 Use **Forward to**, not *Store message*: on the free plan Mailgun does not keep stored messages,
 so the attachment URLs of a *Store message* notification return 404. *Forward to* posts the email

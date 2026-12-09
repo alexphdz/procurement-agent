@@ -44,7 +44,7 @@ Plan: `specs/plan-database-memory-deploy.md`.
 - **Prompt-injection hardening ✅ 2026-12-08**: delimited data, grounding, RFQ message guard, detector, adversarial eval (10/10 resisted).
 - **Email attachments ✅ 2026-12-08**: PDF/XLSX/text read for requests and quotes (OCR and DOCX later).
 - **Purchase requests by email ✅ 2026-12-08**: allowed requesters, replies recognized, `procure reprocess`.
-- **Real email (test phase) ✅ 2026-12-08**: Mailgun on `quoly.app` (shared with Quoly, addresses prefixed `pa-`), sending via API, a forwarding rule `pa-*@quoly.app` → signed webhook (FastAPI) through a tunnel, per-RFQ reply address with a random token, recipient allowlist, Message-Id dedup. Setup guide: `docs/email-setup.md`.
+- **Real email (test phase) ✅ 2026-12-08**: Mailgun on the test email domain (addresses prefixed `pa-`), sending via API, a forwarding rule `pa-*@quoly.app` → signed webhook (FastAPI) through a tunnel, per-RFQ reply address with a random token, recipient allowlist, Message-Id dedup. Setup guide: `docs/email-setup.md`.
 - **Attach an RFQ document** (PDF) to RFQ emails; PO documents are already attached.
 - **Buyer chat ✅ 2026-12-08**: one central agent, focus on the open case, read tools + proposals confirmed by the buyer, background jobs report back. Next: relax confirmation for harmless actions, streaming, more tools (follow-ups, deadlines).
 - **Approval stamp on documents**: print "approved by, date, verification code (content hash)" on
