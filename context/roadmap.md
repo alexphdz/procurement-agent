@@ -29,8 +29,10 @@ Plan: `specs/plan-database-memory-deploy.md`.
 - **Phase 20 Purchase memory**: price history from quotes/POs/imports, similarity search
   (Bedrock embeddings + pgvector), stats by code, "vs history" column in the comparison, chat
   tool "how much did we pay last time for something similar?".
-- **Phase 21 AWS**: ECS Fargate + ALB, RDS, S3, Secrets Manager, Route 53/ACM, CloudWatch, CDK;
-  login, production email, buyer notifications, supplier reminders.
+- **Phase 21 Deployment (pilot, low cost)**: one small Lightsail/EC2 server with the same Docker
+  Compose (app + PostgreSQL/pgvector + Caddy HTTPS), S3 backups, login in the app, Bedrock;
+  ~7–12 USD/month. Growth path: RDS + Fargate (no code change). Plus production email, buyer
+  notifications, supplier reminders.
 
 ## Backlog (outside the pre-MVP for now)
 - **Search the email history** (semantic search over stored emails).
