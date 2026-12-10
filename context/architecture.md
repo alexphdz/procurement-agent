@@ -369,3 +369,10 @@ quote, invite, close reception, correct, reject), `CaseRecord.tsx` (nine section
 `CaseScreen.tsx` (polls the case every 2 s; drops a stale decision when someone else decided).
 Backend: the case detail carries `outgoing` (the RFQ/PO email exactly as rendered by code, with
 each supplier's subject), `supplier_info` (name and the address really used) and `min_quotes`.
+
+## UI-04: suppliers, purchase history, team (official UI)
+`frontend/src/app/directory/`: `api.ts` (suppliers, memory and team endpoints), `Suppliers.tsx`
+(directory, edit dialog, two-step import preview; `categoryLabel` turns `industrial_mro` into
+"Industrial MRO"), `History.tsx` (stats, search, import, demo history) and `Team.tsx` (members,
+roles, activation, invitation). Routes `#/suppliers`, `#/history`, `#/team`. Only the assistant
+still opens in `/app`.

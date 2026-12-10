@@ -6,6 +6,9 @@ export type Route =
   | { page: "home" }
   | { page: "cases"; stage: Column | "all" }
   | { page: "case"; id: string }
+  | { page: "suppliers" }
+  | { page: "history" }
+  | { page: "team" }
   | { page: "design-system" };
 
 const STAGES = new Set(["request", "rfq", "quotes", "comparison", "po", "done"]);
@@ -15,6 +18,9 @@ export function parse(hash: string): Route {
   const params = new URLSearchParams(query);
   if (path.startsWith("/login")) return { page: "login", expired: params.get("expired") === "1" };
   if (path.startsWith("/design-system")) return { page: "design-system" };
+  if (path.startsWith("/suppliers")) return { page: "suppliers" };
+  if (path.startsWith("/history")) return { page: "history" };
+  if (path.startsWith("/team")) return { page: "team" };
   const one = /^\/cases\/(.+)$/.exec(path);
   if (one) return { page: "case", id: decodeURIComponent(one[1]) };
   if (path.startsWith("/cases")) {
@@ -28,10 +34,10 @@ export const href = {
   home: "#/",
   cases: (stage: Column | "all" = "all") => (stage === "all" ? "#/cases" : `#/cases?stage=${stage}`),
   case: (id: string) => `#/cases/${encodeURIComponent(id)}`,
-  // Screens of later phases still live in the current app.
-  suppliers: "/app#/suppliers",
-  history: "/app#/history",
-  team: "/app#/team",
+  suppliers: "#/suppliers",
+  history: "#/history",
+  team: "#/team",
+  // The assistant is UI-05: until then it lives in the current app.
   assistant: "/app#/",
 };
 

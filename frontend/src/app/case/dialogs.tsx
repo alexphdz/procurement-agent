@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   AgentField, Button, Checkbox, DropZone, Id, Modal, Notes, Select, Situation, Tabs, TextArea, TextInput, format,
 } from "../../design-system";
+import { categoryLabel } from "../directory/Suppliers";
 import { useBoard } from "../session";
 import * as actions from "./api";
 import { currentRfq, replies, supplierName } from "./model";
@@ -117,7 +118,7 @@ function Invite({ detail, onClose, refresh }: DialogProps) {
   }, [detail.case.case_id]);
   const typed = manual.name.trim() || manual.email.trim();
   const count = picked.size + (typed ? 1 : 0);
-  const category = (c: string) => c.replace(/_/g, " ").toLowerCase().replace(/^./, (x) => x.toUpperCase());
+  const category = categoryLabel;
   const send = async () => {
     if (!count) {
       setError("Select at least one supplier or add one.");

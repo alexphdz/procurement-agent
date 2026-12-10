@@ -2,6 +2,9 @@ import { useState } from "react";
 import { AgentField, Icon, Pill, ToastProvider } from "../design-system";
 import { Catalog } from "../catalog/Catalog";
 import { CaseScreen } from "./case/CaseScreen";
+import { History } from "./directory/History";
+import { Suppliers } from "./directory/Suppliers";
+import { Team } from "./directory/Team";
 import { Frame } from "./Frame";
 import { useRoute, type Route } from "./route";
 import { Activity, problemCount } from "./screens/Activity";
@@ -61,6 +64,22 @@ function SignedIn({ route }: { route: Exclude<Route, { page: "login" | "design-s
       {outcome.followUp && <FollowUpOutcome outcome={outcome.followUp} onClose={outcome.closeFollowUp} />}
     </>
   );
+  const pages = {
+    suppliers: { section: "suppliers" as const, title: "Suppliers", subtitle: "The directory the agent chooses from", body: <Suppliers /> },
+    history: { section: "history" as const, title: "Purchase history", subtitle: "What things cost before", body: <History /> },
+    team: { section: "team" as const, title: `Team · ${me.company}`, subtitle: "Who uses the agent in this company", body: <Team /> },
+  };
+  if (route.page === "suppliers" || route.page === "history" || route.page === "team") {
+    const page = pages[route.page];
+    return (
+      <>
+        <Frame section={page.section} title={page.title} subtitle={page.subtitle} onNewRequest={() => setDialog(true)}>
+          {page.body}
+        </Frame>
+        {dialogs}
+      </>
+    );
+  }
   if (route.page === "case") {
     return (
       <>
