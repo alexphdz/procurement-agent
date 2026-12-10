@@ -76,3 +76,17 @@ uv run procure org link --email ana@acme.com                # prints a sign-in l
 - A company without its own settings uses `config/buyer.json` with its own name; set real
   settings (sites, allowed requesters, test recipients) before giving it to a buyer.
 
+## Buyer notifications (V1-05)
+Every active member of the company gets an email when a case needs them (RFQ, questions or PO to
+approve, comparison ready, no valid quotes, a follow-up to review, the agent failed), with a
+link to the case. Turn events on/off per company in its settings:
+
+```json
+"notifications": {"enabled": true, "events": {"po_sent": true}, "extra_to": ["compras@acme.com"]}
+```
+
+```bash
+uv run procure notify test     # a test email to the company's members
+uv run procure notify list     # what was sent, failed or retried
+```
+

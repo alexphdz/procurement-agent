@@ -114,6 +114,13 @@ class CaseStore:
         self.root.mkdir(parents=True, exist_ok=True)
         with self.audit_path.open("a", encoding="utf-8") as audit:
             audit.write(event.model_dump_json() + "\n")
+        self._after_audit(event)
+
+    def _after_audit(self, event: AuditEvent) -> None:
+        """The audit is the single hook for buyer notifications (V1-05); never raises."""
+        from procurement_agent.notify import on_audit
+
+        on_audit(event, self)
 
     def read_audit(self, case_id: str | None = None) -> list[AuditEvent]:
         if not self.audit_path.exists():

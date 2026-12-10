@@ -325,3 +325,13 @@ from the forwarded message. The case page shows "Forwarded by …".
 - `create_app(auth=None)`: on for the real app, off when a test injects its store;
   `procure org` CLI creates companies, settings, members and sign-in links.
 
+## V1-05: buyer notifications by email
+`notify.py`: `CaseStore.append_audit` (files and PostgreSQL) calls `notify.on_audit` after writing
+the event (single hook, never raises). Events that need the buyer (`DEFAULT_EVENTS`; company
+settings `notifications.events/enabled/extra_to`) become one email to every active member of the
+company with a link `APP_BASE_URL/app#/cases/<id>`; messages built by code. Records in
+`<company root>/notifications/log.json` (dedup by the event's hash, status, attempts, error);
+failures are retried by the serve loop (max 3 tries). Simulated mode writes to
+`notifications/outbox/`, Mailgun mode sends from `pa-notify@<domain>`.
+`procure notify test|list`.
+

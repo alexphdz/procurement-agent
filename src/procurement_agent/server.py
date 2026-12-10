@@ -85,8 +85,11 @@ def create_app(
         from procurement_agent.workflow.deadlines import check_deadlines
 
         def check_company(organization: str) -> None:
+            from procurement_agent.notify import retry_failed
+
             with use_organization(organization):
                 result = check_deadlines(get_store(), config or load_buyer_config(), clock())
+                retry_failed(get_store())  # buyer emails that failed earlier (V1-05)
             if result.closed or result.errors:
                 logger.info(
                     "deadline check %s: closed=%s errors=%s",

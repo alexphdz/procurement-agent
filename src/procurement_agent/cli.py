@@ -648,6 +648,24 @@ def cmd_org(args: argparse.Namespace) -> None:
         raise SystemExit(str(error)) from error
 
 
+def cmd_notify(args: argparse.Namespace) -> None:
+    """Buyer notifications (V1-05): send a test email to the company's members, or list them."""
+    from procurement_agent import notify
+    from procurement_agent.config import load_buyer_config
+
+    store = _store()
+    if args.action == "list":
+        for r in notify.records(store)[: args.limit]:
+            print(f"{r['at'][:16]}  {r['status']:<7} x{r['attempts']}  {r['subject']}"
+                  f"{'  ← ' + r['error'] if r['error'] else ''}")  # fmt: skip
+        return
+    to = notify.recipients(load_buyer_config())
+    if not to:
+        raise SystemExit("No active members in this company (procure org list)")
+    notify.send_email(to, "Test notification", "Notifications work for this company.\n", store)
+    print(f"Test notification sent to {', '.join(to)}")
+
+
 def cmd_invite(args: argparse.Namespace) -> None:
     """Invite more suppliers to a sent RFQ (the command is the buyer's approval)."""
     from datetime import date
@@ -832,6 +850,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--member-name")
     p.add_argument("--role", choices=["buyer", "admin"], default="buyer")
     p.set_defaults(func=cmd_org)
+
+    p = sub.add_parser("notify", help="Buyer notifications: test | list")
+    p.add_argument("action", choices=["test", "list"])
+    p.add_argument("--limit", type=int, default=20)
+    p.set_defaults(func=cmd_notify)
 
     p = sub.add_parser("request-changes", help="Ask for changes on the RFQ or PO draft")
     p.add_argument("case_id")

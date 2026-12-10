@@ -56,6 +56,14 @@ class EmailSettings(StrictModel):
         return self
 
 
+class NotificationSettings(StrictModel):
+    """Emails to the company's members when a case needs them (V1-05)."""
+
+    enabled: bool = True
+    events: dict[str, bool] = Field(default_factory=dict)  # overrides of notify.DEFAULT_EVENTS
+    extra_to: list[str] = Field(default_factory=list)  # more addresses (e.g. a shared inbox)
+
+
 class BuyerConfig(StrictModel):
     """Buyer-side settings used to build RFQs. Never taken from the LLM."""
 
@@ -76,6 +84,7 @@ class BuyerConfig(StrictModel):
     # How often `procure serve` checks RFQ response deadlines.
     deadline_check_minutes: int = Field(default=15, gt=0)
     email: EmailSettings
+    notifications: NotificationSettings = Field(default_factory=NotificationSettings)
 
     @model_validator(mode="after")
     def _consistent(self) -> "BuyerConfig":

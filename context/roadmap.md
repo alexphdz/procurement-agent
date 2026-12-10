@@ -49,7 +49,7 @@ How each part works: `context/architecture.md` (one section per phase) and `spec
    no passwords), 30-day session cookie, log out; admin invites teammates; companies created by
    invitation only (CLI); each company has its own inbound address and its own settings in the
    database; approvals signed by the logged-in user.
-5. **Buyer notifications by email**: "something needs you" (RFQ / questions / PO to approve,
+5. ✅ 2026-12-09 **Buyer notifications by email**: "something needs you" (RFQ / questions / PO to approve,
    comparison ready, too few quotes, follow-up after sending, agent failure) with a link to the
    case. Spec: `specs/v1-05-buyer-notifications/` (email only in V1).
 6. **Production email**: send to real supplier addresses (no test allowlist), sender shown with the

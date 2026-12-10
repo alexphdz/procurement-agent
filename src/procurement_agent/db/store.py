@@ -156,6 +156,7 @@ class PgCaseStore(CaseStore):
                 )
                 .on_conflict_do_nothing()
             )
+        self._after_audit(event)
 
     def read_audit(self, case_id: str | None = None) -> list[AuditEvent]:
         query = select(audit_events).where(audit_events.c.organization_id == self.org)
