@@ -166,9 +166,12 @@ def card(case: Case, today: date, busy_label: str | None = None) -> dict[str, An
         elif questions.status == "SENT":
             text, attention = f"Questions sent to {questions.to}: waiting for the answer", False
     received, invited = quotes_progress(case)
+    rfq = case.current_rfq
     return {
         "case_id": case.case_id,
         "title": title,
+        "title_main": items[0].description if items else "(no items)",
+        "more_items": max(len(items) - 1, 0),
         "requester": request.requester or request.department or "",
         "column": column(case),
         "state": str(case.state),
@@ -182,7 +185,38 @@ def card(case: Case, today: date, busy_label: str | None = None) -> dict[str, An
         "quotes": {"received": received, "invited": invited} if invited else None,
         "security_flags": len(request.security_flags),
         "created_at": case.created_at.isoformat(),
+        "deadline": rfq.response_deadline.isoformat() if rfq else None,
+        "figures": figures(case, action[0] if action else None),
     }
+
+
+def figures(case: Case, action: str | None) -> dict[str, Any]:
+    """The numbers the buyer's decision needs, for the Cases home (UI-02). Empty otherwise."""
+    rfq, po = case.current_rfq, case.current_po
+    if action == "send_questions":
+        questions = case.current_questions
+        return {
+            "missing": len(questions.needed) if questions else 0,
+            "items": len(case.purchase_request.items),
+        }
+    if action == "approve_rfq" and rfq:
+        return {"suppliers": len(rfq.supplier_ids), "answer_by": rfq.response_deadline.isoformat()}
+    if action == "choose_supplier" and case.comparison:
+        best = next((r for r in case.comparison.rows if r.rank == 1), None)
+        return {
+            "best_supplier": best.supplier_name if best else None,
+            "best_total": best.total if best else None,
+            "currency": (best.currency if best else None) or case.comparison.currency,
+            "comparable": sum(r.rank is not None for r in case.comparison.rows),
+        }
+    if action == "approve_po" and po:
+        return {
+            "supplier": po.supplier_name,
+            "total": po.total,
+            "currency": po.currency,
+            "warnings": len(po.warnings),
+        }
+    return {}
 
 
 def steps(case: Case, busy: bool = False) -> list[dict[str, str]]:
@@ -252,6 +286,26 @@ _EVENTS = {
 }
 
 
+_DECISIONS = {
+    "rfq_approved", "rfq_rejected", "rfq_changes_requested", "supplier_selected",
+    "supplier_choice_reopened", "po_approved", "po_rejected", "po_changes_requested",
+    "questions_sent", "suppliers_invited", "request_corrected",
+}  # fmt: skip
+_FROM_SUPPLIER = {"quote_received", "quote_rejected"}
+_FROM_REQUESTER = {"questions_answered", "answer_rejected"}
+
+
+def who(event: AuditEvent) -> str:
+    """agent / member / supplier / requester: who acted, as the buyer thinks of it."""
+    if event.event in _FROM_SUPPLIER:
+        return "supplier"
+    if event.event in _FROM_REQUESTER or event.event.startswith("follow_up"):
+        return "requester"
+    if event.actor in ("agent", "system") or event.event not in _DECISIONS:
+        return "agent"
+    return "member"
+
+
 def describe(event: AuditEvent) -> dict[str, Any]:
     """One activity line: when, case, who, what (in words) and a short detail."""
     details = event.details
@@ -288,6 +342,8 @@ def describe(event: AuditEvent) -> dict[str, Any]:
         "text": _EVENTS.get(event.event, event.event.replace("_", " ").capitalize()),
         "detail": str(detail)[:160],
         "problem": problem,
+        "who": who(event),
+        "decision": event.event in _DECISIONS,
     }
 
 

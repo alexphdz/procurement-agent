@@ -108,14 +108,26 @@ interface DropZoneProps {
   label?: string;
 }
 
-/** One file: dropped or chosen. Shows the chosen file's name. */
+const fileKind = (name: string) => {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  return ext === "xlsx" ? "Excel" : ext.toUpperCase();
+};
+
+/** "184 KB", "1.2 MB". */
+export function fileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** One file: dropped or chosen. Shows the chosen file's name, type and size, and Remove. */
 export function DropZone({ accept, formats, file, onFile, label = "Drop one file here, or choose a file" }: DropZoneProps) {
   const [over, setOver] = useState(false);
   const id = useId();
   return (
     <label
       htmlFor={id}
-      className={cx("qx-drop", over && "qx-drop--over")}
+      className={cx("qx-drop", (over || file) && "qx-drop--over")}
       style={{ position: "relative" }}
       onDragOver={(e) => {
         e.preventDefault();
@@ -128,9 +140,31 @@ export function DropZone({ accept, formats, file, onFile, label = "Drop one file
         onFile(e.dataTransfer.files[0] ?? null);
       }}
     >
-      <input id={id} type="file" accept={accept} onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
-      <span style={{ fontWeight: 500, color: "var(--ink)" }}>{file ? file.name : label}</span>
-      <span className="qx-meta">{file ? "Choose another file to replace it" : formats}</span>
+      <input id={id} type="file" accept={accept} onChange={(e) => { onFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+      {file ? (
+        <>
+          <b style={{ fontWeight: 500, color: "var(--ink)" }}>{file.name}</b>
+          <span className="qx-meta">
+            {fileKind(file.name)} · {fileSize(file.size)} ·{" "}
+            <button
+              type="button"
+              className="qx-linkish"
+              onClick={(e) => {
+                e.preventDefault();
+                onFile(null);
+              }}
+            >
+              Remove
+            </button>{" "}
+            · drop another file to replace it
+          </span>
+        </>
+      ) : (
+        <>
+          <span style={{ fontWeight: 500, color: "var(--ink)" }}>{label}</span>
+          <span className="qx-meta">{formats}</span>
+        </>
+      )}
     </label>
   );
 }

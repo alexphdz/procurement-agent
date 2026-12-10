@@ -237,3 +237,70 @@ def test_the_official_ui_is_served_at_ui_once_built(tmp_path):
     client = TestClient(built)
     assert "QUOMP" in client.get("/ui/").text
     assert client.get("/ui/assets/app.css").status_code == 200
+
+
+# --- UI-02: what the official UI's Cases home needs ---------------------------------------------
+
+
+def test_cards_carry_the_figures_of_their_decision(store):
+    """A pending RFQ says how many suppliers and the answer-by date; a ready comparison the best."""
+    _pending(store)
+    card = _client(store).get("/api/board").json()["cards"][0]
+    assert card["title_main"] and card["more_items"] >= 0
+    assert card["figures"]["suppliers"] == len(store.load("PR-26-9001").current_rfq.supplier_ids)
+    assert card["figures"]["answer_by"] == card["deadline"]
+    assert card["updated_at"] >= card["created_at"]
+
+
+def test_a_comparison_card_names_the_best_offer(store, sent_case):  # noqa: F811
+    _receive(store, SUP_026, price="250")
+    _receive(store, SUP_029, price="240")  # everyone replied: the comparison is ready
+    card = next(
+        c for c in _client(store).get("/api/board").json()["cards"] if c["case_id"] == "PR-26-9001"
+    )
+    assert card["action"] == "choose_supplier"
+    figures = card["figures"]
+    assert figures["best_supplier"] and figures["best_total"] > 0 and figures["currency"]
+
+
+def test_activity_says_who_acted_and_marks_decisions(store):
+    from procurement_agent.models.rfq import AuditEvent
+
+    at = datetime(2026, 12, 4, 10, tzinfo=UTC)
+    who = {
+        "rfq_approved": ("Alexis", "member", True),
+        "rfq_drafted": ("agent", "agent", False),
+        "quote_received": ("system", "supplier", False),
+        "questions_answered": ("ana@plant.mx", "requester", False),
+        "email_failed": ("system", "agent", False),
+    }
+    for event, (actor, kind, decision) in who.items():
+        line = views.describe(AuditEvent(case_id="PR-26-9001", actor=actor, event=event, at=at))
+        assert (line["who"], line["decision"]) == (kind, decision), event
+
+
+def test_a_sign_in_link_asked_from_the_official_ui_lands_in_it(tmp_path, monkeypatch):
+    from test_login_web import _client as auth_client
+
+    from procurement_agent import auth
+    from procurement_agent.accounts import FileAccounts
+
+    monkeypatch.setenv("PROCURE_RUNTIME_DIR", str(tmp_path))
+    accounts = FileAccounts(tmp_path)
+    auth.create_organization(
+        accounts, "default", "Demo", "pa-alexis", "alexphyt@gmail.com", "Alexis"
+    )
+    client = auth_client(tmp_path)
+    assert (
+        client.post(
+            "/api/auth/request-link", json={"email": "alexphyt@gmail.com", "ui": True}
+        ).status_code
+        == 200
+    )
+    mail = sorted((tmp_path / "accounts" / "outbox").glob("*.txt"))[-1].read_text()
+    link = next(line for line in mail.splitlines() if "/auth/verify?token=" in line)
+    assert link.endswith("&ui=1")
+    landed = client.get(link.split("8000", 1)[1], follow_redirects=False)
+    assert landed.headers["location"] == "/ui/#/"
+    expired = client.get("/auth/verify?token=forged&ui=1", follow_redirects=False)
+    assert expired.headers["location"] == "/ui/#/login?expired=1"

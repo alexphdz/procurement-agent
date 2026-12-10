@@ -130,6 +130,9 @@ def install(
         cards = [views.card(c, today(), labels.get(c.case_id)) for c in store.list_cases()]
         cards.sort(key=lambda c: c["created_at"], reverse=True)
         events = [e for e in store.read_audit() if e.event != "case_deleted"]
+        last = {e.case_id: e.at.isoformat() for e in events}  # events are in time order
+        for c in cards:
+            c["updated_at"] = max(last.get(c["case_id"], c["created_at"]), c["created_at"])
         usage = [r for r in store.usage_log().read() if views.is_today(r["at"], now)]
         return {
             "columns": [{"key": k, "label": label} for k, label in views.COLUMNS],

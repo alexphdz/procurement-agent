@@ -16,17 +16,24 @@ import { Icon } from "./Icon";
 
 export type ToastKind = "ok" | "err" | "work";
 
+export interface ToastAction {
+  label: string;
+  href?: string;
+  onClick?: () => void;
+}
+
 interface ToastItem {
   id: number;
-  text: string;
+  text: ReactNode;
   kind: ToastKind;
   /** Late outcomes stay until dismissed. */
   sticky: boolean;
+  action?: ToastAction;
 }
 
 interface ToastApi {
   /** One sentence confirming what happened. Errors say what happened and how to fix it. */
-  show: (text: string, options?: { kind?: ToastKind; sticky?: boolean; ms?: number }) => void;
+  show: (text: ReactNode, options?: { kind?: ToastKind; sticky?: boolean; ms?: number; action?: ToastAction }) => void;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -37,10 +44,18 @@ export function useToast(): ToastApi {
   return api;
 }
 
-export function Toast({ kind = "ok", children, onDismiss }: { kind?: ToastKind; children: ReactNode; onDismiss?: () => void }) {
+export function Toast({
+  kind = "ok", children, onDismiss, action,
+}: { kind?: ToastKind; children: ReactNode; onDismiss?: () => void; action?: ToastAction }) {
   return (
     <div className={cx("qx-toast", kind === "err" && "qx-toast--err", kind === "work" && "qx-toast--work")} role={kind === "err" ? "alert" : "status"}>
-      {children}
+      <span>{children}</span>
+      {action &&
+        (action.href ? (
+          <a href={action.href} onClick={() => { action.onClick?.(); onDismiss?.(); }}>{action.label}</a>
+        ) : (
+          <button type="button" className="qx-toast__action" onClick={() => { action.onClick?.(); onDismiss?.(); }}>{action.label}</button>
+        ))}
       {onDismiss && (
         <button type="button" onClick={onDismiss} aria-label="Dismiss" title="Dismiss">
           <Icon name="x" size="s" />
@@ -58,7 +73,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (text, options = {}) => {
       const id = next.current++;
       const sticky = options.sticky ?? false;
-      setItems((all) => [...all, { id, text, kind: options.kind ?? "ok", sticky }]);
+      setItems((all) => [...all, { id, text, kind: options.kind ?? "ok", sticky, action: options.action }]);
       if (!sticky) setTimeout(() => dismiss(id), options.ms ?? (options.kind === "err" ? 8000 : 4500));
     },
     [dismiss],
@@ -69,7 +84,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="qx-toaststack" aria-live="polite">
         {items.map((t) => (
-          <Toast key={t.id} kind={t.kind} onDismiss={t.sticky ? () => dismiss(t.id) : undefined}>
+          <Toast key={t.id} kind={t.kind} action={t.action} onDismiss={t.sticky || t.action ? () => dismiss(t.id) : undefined}>
             {t.text}
           </Toast>
         ))}
@@ -106,6 +121,8 @@ function useFocusInside<T extends HTMLElement>() {
 
 interface ModalProps {
   title: string;
+  /** A line under the title. */
+  subtitle?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   /** The footer states the consequence ("Reject and close the case"). */
@@ -114,19 +131,25 @@ interface ModalProps {
 }
 
 /** A focused action over a shade. Final actions (reject) get their own confirm dialog. */
-export function Modal({ title, onClose, children, footer, width = 520 }: ModalProps) {
+export function Modal({ title, subtitle, onClose, children, footer, width = 520 }: ModalProps) {
   useEscape(onClose);
   const ref = useFocusInside<HTMLDivElement>();
   return (
     <div className="qx-layer qx">
       <div className="qx-shade" onClick={onClose} />
       <div ref={ref} className="qx-modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} style={{ width }}>
-        <div style={{ padding: "22px 24px 0" }}>
-          <h2 className="qx-h3">{title}</h2>
-        </div>
-        <div style={{ padding: "12px 24px 20px", overflow: "auto", display: "flex", flexDirection: "column", gap: 14 }}>{children}</div>
+        <header className="qx-row qx-between" style={{ padding: "22px 28px 14px", alignItems: "flex-start" }}>
+          <div className="qx-col" style={{ gap: 2 }}>
+            <h2 className="qx-h2">{title}</h2>
+            {subtitle && <span className="qx-meta">{subtitle}</span>}
+          </div>
+          <button type="button" className="qx-iconbtn" aria-label="Close" title="Close" onClick={onClose}>
+            <Icon name="x" />
+          </button>
+        </header>
+        <div style={{ padding: "6px 28px 24px", overflow: "auto", display: "flex", flexDirection: "column", gap: 18 }}>{children}</div>
         {footer && (
-          <div className="qx-row" style={{ justifyContent: "flex-end", gap: 8, padding: "14px 24px", borderTop: "1px solid var(--border)" }}>
+          <div className="qx-row" style={{ gap: 8, padding: "16px 28px", borderTop: "1px solid var(--border)" }}>
             {footer}
           </div>
         )}
@@ -137,6 +160,7 @@ export function Modal({ title, onClose, children, footer, width = 520 }: ModalPr
 
 interface DrawerProps {
   title: ReactNode;
+  subtitle?: ReactNode;
   label: string;
   onClose: () => void;
   children: ReactNode;
@@ -146,21 +170,26 @@ interface DrawerProps {
 }
 
 /** Reference on demand (case record, activity, assistant), from the right. */
-export function Drawer({ title, label, onClose, children, width = 480, toolbar }: DrawerProps) {
+export function Drawer({ title, subtitle, label, onClose, children, width = 480, toolbar }: DrawerProps) {
   useEscape(onClose);
   const ref = useFocusInside<HTMLDivElement>();
   return (
     <div className="qx-layer qx">
       <div className="qx-shade" onClick={onClose} />
       <div ref={ref} className="qx-drawer" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} style={{ width }}>
-        <div className="qx-row qx-between" style={{ padding: "18px 20px 12px", gap: 12 }}>
-          <div className="qx-h3" style={{ minWidth: 0 }}>{title}</div>
-          <button type="button" className="qx-iconbtn" aria-label="Close" title="Close" onClick={onClose}>
-            <Icon name="x" />
-          </button>
-        </div>
-        {toolbar && <div style={{ padding: "0 20px 12px" }}>{toolbar}</div>}
-        <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "0 20px 20px" }}>{children}</div>
+        <header style={{ padding: "24px 28px 16px", display: "flex", flexDirection: "column", gap: 16, borderBottom: "1px solid var(--border)" }}>
+          <div className="qx-row qx-between" style={{ alignItems: "flex-start" }}>
+            <div className="qx-col" style={{ gap: 2, minWidth: 0 }}>
+              <h2 className="qx-h2">{title}</h2>
+              {subtitle && <span className="qx-meta">{subtitle}</span>}
+            </div>
+            <button type="button" className="qx-iconbtn" aria-label="Close" title="Close" onClick={onClose}>
+              <Icon name="x" />
+            </button>
+          </div>
+          {toolbar}
+        </header>
+        <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "20px 28px", display: "flex", flexDirection: "column", gap: 16 }}>{children}</div>
       </div>
     </div>
   );

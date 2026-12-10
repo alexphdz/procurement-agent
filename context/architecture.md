@@ -348,3 +348,14 @@ patterns…), so screens never write `q-`/`qx-` classes. `format.ts` = the data 
 (`#/design-system`). Icons: `npm run icons` regenerates `icons.generated.ts` from the SVG files.
 FastAPI serves `frontend/dist` at `/ui` when it is built (`web/api.mount_official_ui`); `/app`
 stays until the screens are migrated.
+
+## UI-02: access, frame, Cases home, New request (official UI)
+`frontend/src/app/`: `api.ts` (typed client; a 401 fires `procure:session-ended`), `session.tsx`
+(session + the board polled every 2 s, offline time, "just changed" cases), `route.ts` (hash
+routes `#/`, `#/cases?stage=`, `#/login`, `#/design-system`), `cases.ts` (pure view logic:
+situation per case, pipeline ticks, decision figures, home sections), `Frame.tsx` (rail, top bar,
+switching company) and `screens/` (SignIn, Home, AllCases, Activity, NewRequest). Backend support:
+board cards carry `title_main`, `more_items`, `updated_at`, `deadline` and `figures` (the numbers
+of the decision, `views.figures`); activity events carry `who` and `decision`; a sign-in link asked
+with `ui: true` carries `&ui=1` and `/auth/verify` lands in `/ui`. Case, suppliers, history, team
+and assistant still open in `/app` until their phase.

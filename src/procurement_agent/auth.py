@@ -27,8 +27,9 @@ def app_base_url() -> str:
     return os.environ.get("APP_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
 
-def login_url(token: str) -> str:
-    return f"{app_base_url()}/auth/verify?token={token}"
+def login_url(token: str, ui: bool = False) -> str:
+    """`ui`: the link lands in the official UI (/ui) instead of the current one (/app)."""
+    return f"{app_base_url()}/auth/verify?token={token}" + ("&ui=1" if ui else "")
 
 
 def active_memberships(email: str, accounts: Accounts) -> list[Member]:
@@ -42,7 +43,9 @@ def active_memberships(email: str, accounts: Accounts) -> list[Member]:
     return sorted(found, key=lambda m: (not m.is_admin, _org_name(m, accounts)))
 
 
-def request_login_link(email: str, accounts: Accounts, now: datetime, send: LinkSender) -> bool:
+def request_login_link(
+    email: str, accounts: Accounts, now: datetime, send: LinkSender, ui: bool = False
+) -> bool:
     """Sends a link if the address may sign in. The caller always answers the same way, so the
     page never reveals who is a member. Returns whether a link was sent (for tests and logs)."""
     email = normal_email(email)
@@ -53,7 +56,7 @@ def request_login_link(email: str, accounts: Accounts, now: datetime, send: Link
         logger.warning("login links: hourly limit reached for %s", email)
         return False
     token = accounts.create_login_link(email, now)
-    send(email, login_url(token), ", ".join(_org_name(m, accounts) for m in members))
+    send(email, login_url(token, ui), ", ".join(_org_name(m, accounts) for m in members))
     return True
 
 

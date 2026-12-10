@@ -15,7 +15,7 @@ export {
 } from "./components/data";
 export { Card, Tile, PanelRow, Avatar, Timeline, type TimelineEvent, type TimelineMark } from "./components/surfaces";
 export { MailPreview, FileChip, PlainText, type MailFile } from "./components/mail";
-export { FormField, TextInput, TextArea, Select, Checkbox, DropZone, UnderlineField } from "./components/forms";
-export { ToastProvider, Toast, useToast, Modal, Drawer, Menu, type MenuItem, type ToastKind } from "./components/overlays";
+export { FormField, TextInput, TextArea, Select, Checkbox, DropZone, UnderlineField, fileSize } from "./components/forms";
+export { ToastProvider, Toast, useToast, Modal, Drawer, Menu, type MenuItem, type ToastKind, type ToastAction } from "./components/overlays";
 export { AppShell, Rail, TopBar, AgentAddress, EmailMode, Offline, type Member, type Section } from "./components/shell";
 export { Bubble, Answer, ProposalCard, type ProposalStatus } from "./components/assistant";

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { cx } from "../cx";
 
 /** What the agent is doing, as the design system's field of 32 dots. */
@@ -21,8 +22,8 @@ const MOTION: Partial<Record<AgentState, string>> = {
 
 interface AgentFieldProps {
   state: AgentState;
-  /** "m" = 6px dots (default), "l" = 10px. */
-  size?: "m" | "l";
+  /** "m" = 6px dots (default), "l" = 10px, or a dot size in px for a brand moment (sign-in: 28). */
+  size?: "m" | "l" | number;
 }
 
 /**
@@ -31,7 +32,12 @@ interface AgentFieldProps {
  */
 export function AgentField({ state, size = "m" }: AgentFieldProps) {
   return (
-    <div className={cx("qx-field", MOTION[state], size === "l" && "qx-field--l")} aria-hidden="true" data-state={state}>
+    <div
+      className={cx("qx-field", MOTION[state], size !== "m" && "qx-field--l")}
+      style={typeof size === "number" ? ({ "--g": `${size}px`, "--gap": `${Math.round(size * 0.8)}px` } as CSSProperties) : undefined}
+      aria-hidden="true"
+      data-state={state}
+    >
       {[...AGENT_PATTERNS[state]].map((dot, i) => (
         <i key={i} className={dot === "." ? undefined : dot} />
       ))}
