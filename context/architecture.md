@@ -359,3 +359,13 @@ board cards carry `title_main`, `more_items`, `updated_at`, `deadline` and `figu
 of the decision, `views.figures`); activity events carry `who` and `decision`; a sign-in link asked
 with `ui: true` carries `&ui=1` and `/auth/verify` lands in `/ui`. Case, suppliers, history, team
 and assistant still open in `/app` until their phase.
+
+## UI-03: case screen (official UI)
+`frontend/src/app/case/`: `types.ts` (the case detail as the screen reads it), `api.ts` (the human
+gates), `model.ts` (pure: which "now" block per state, replies per invited supplier, check notes,
+PO split, record tab), `views/` (Status: working, questions sent, check, closed; Decisions:
+questions, approve RFQ; Commercial: waiting for quotes, choose, approve PO), `dialogs.tsx` (add a
+quote, invite, close reception, correct, reject), `CaseRecord.tsx` (nine sections) and
+`CaseScreen.tsx` (polls the case every 2 s; drops a stale decision when someone else decided).
+Backend: the case detail carries `outgoing` (the RFQ/PO email exactly as rendered by code, with
+each supplier's subject), `supplier_info` (name and the address really used) and `min_quotes`.

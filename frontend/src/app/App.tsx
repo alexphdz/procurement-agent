@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AgentField, Icon, Pill, ToastProvider } from "../design-system";
 import { Catalog } from "../catalog/Catalog";
+import { CaseScreen } from "./case/CaseScreen";
 import { Frame } from "./Frame";
 import { useRoute, type Route } from "./route";
 import { Activity, problemCount } from "./screens/Activity";
@@ -53,6 +54,21 @@ function SignedIn({ route }: { route: Exclude<Route, { page: "login" | "design-s
   const [activity, setActivity] = useState(false);
   const outcome = useRequestOutcome(() => setDialog(true));
   const problems = board ? problemCount(board) : 0;
+  const dialogs = (
+    <>
+      {dialog && <NewRequestDialog address={board?.buyer_address ?? ""} onClose={() => setDialog(false)} onSent={outcome.follow} />}
+      {activity && board && <Activity board={board} company={me.company} onClose={() => setActivity(false)} />}
+      {outcome.followUp && <FollowUpOutcome outcome={outcome.followUp} onClose={outcome.closeFollowUp} />}
+    </>
+  );
+  if (route.page === "case") {
+    return (
+      <>
+        <CaseScreen key={route.id} id={route.id} onNewRequest={() => setDialog(true)} />
+        {dialogs}
+      </>
+    );
+  }
 
   const activityButton = (
     <Pill onClick={() => setActivity(true)}>
@@ -77,9 +93,7 @@ function SignedIn({ route }: { route: Exclude<Route, { page: "login" | "design-s
       <Frame section="cases" title={route.page === "cases" ? "All cases" : "Cases"} actions={activityButton} onNewRequest={() => setDialog(true)}>
         {screen}
       </Frame>
-      {dialog && <NewRequestDialog address={board?.buyer_address ?? ""} onClose={() => setDialog(false)} onSent={outcome.follow} />}
-      {activity && board && <Activity board={board} company={me.company} onClose={() => setActivity(false)} />}
-      {outcome.followUp && <FollowUpOutcome outcome={outcome.followUp} onClose={outcome.closeFollowUp} />}
+      {dialogs}
     </>
   );
 }

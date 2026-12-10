@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { AgentField, Button, Flag, Logo, Situation, TextInput } from "../../design-system";
-import { requestLink } from "../api";
+import { ApiError, requestLink } from "../api";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -31,7 +31,7 @@ export function SignIn({ expired, ended }: SignInProps) {
       setAnswer(`${status} Check your inbox; the link works once and expires in 15 minutes.`);
       setStep("sent");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send the link. Try again.");
+      setError(err instanceof ApiError ? err.message : "Could not reach QUOMP. Check your connection and try again.");
       setStep("form");
     }
   };

@@ -63,7 +63,7 @@ describe("Cases home (HOME-01…04)", () => {
     const next = screen.getByRole("region", { name: "Next up" });
     expect(next).toHaveTextContent("Newest · Send questions to the requester");
     expect(next).toHaveTextContent("2details missing");
-    expect(within(next).getByRole("link", { name: /Review questions/ })).toHaveAttribute("href", "/app#/cases/PR-26-9310");
+    expect(within(next).getByRole("link", { name: /Review questions/ })).toHaveAttribute("href", "#/cases/PR-26-9310");
     expect(screen.getByRole("region", { name: "More decisions" })).toHaveTextContent("4 suppliersanswer by 14 Dec");
     expect(screen.getByRole("region", { name: "To check" })).toHaveTextContent("Reception closed without valid quotes");
     expect(screen.getByRole("region", { name: "QUOMP is working" })).toHaveTextContent("Waiting on 2 suppliers in 1 case · next deadline in 3 days");

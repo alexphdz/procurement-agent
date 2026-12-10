@@ -154,10 +154,13 @@ def install(
         case = load(store, case_id)
         labels, _ = working(store)
         busy = labels.get(case_id)
-        suppliers = {s.id: s.name for s in load_suppliers()}
+        directory = load_suppliers()
+        suppliers = {s.id: s.name for s in directory}
         folder = store.root / "reports" / case_id
         files = sorted(p.name for p in folder.iterdir() if p.is_file()) if folder.exists() else []
         return {
+            **_outgoing(case, directory, get_config()),
+            "min_quotes": get_config().min_quotes,
             "card": views.card(case, today(), busy),
             "steps": views.steps(case, busy is not None),
             "case": case.model_dump(mode="json"),
@@ -854,6 +857,47 @@ def install(
 
     app.mount("/app/static", StaticFiles(directory=STATIC), name="static")
     mount_official_ui(app, UI_DIST)
+
+
+def _outgoing(case: Case, directory: list, config: BuyerConfig) -> dict[str, Any]:
+    """What really goes out (UI-03): each supplier's address as sent and the rendered emails,
+    so the buyer approves the exact content, not only the agent's message."""
+    from procurement_agent.mail.addresses import effective_supplier_email
+    from procurement_agent.tools.purchase_order import po_subject, render_po_body
+    from procurement_agent.tools.rfq import render_rfq_body, rfq_subject
+
+    by_id = {s.id: s for s in directory}
+    all_ids = [s.id for s in directory]
+    rfq, po = case.current_rfq, case.current_po
+    wanted = set(rfq.supplier_ids if rfq else []) | {q.supplier_id for q in case.quotes}
+    info = {
+        sid: {
+            "name": s.name,
+            "email": effective_supplier_email(s, all_ids, config.email),
+            "city": s.city,
+            "country": s.country,
+        }
+        for sid in sorted(wanted)
+        if (s := by_id.get(sid)) is not None
+    }
+    return {
+        "supplier_info": info,
+        "outgoing": {
+            "rfq": {
+                "subjects": {s: rfq_subject(rfq, by_id[s]) for s in rfq.supplier_ids if s in by_id},
+                "body": render_rfq_body(rfq),
+            }
+            if rfq
+            else None,
+            "po": {
+                "to": info.get(po.supplier_id, {}).get("email", po.supplier_email),
+                "subject": po_subject(po),
+                "body": render_po_body(po),
+            }
+            if po
+            else None,
+        },
+    }
 
 
 def mount_official_ui(app: FastAPI, dist: Path) -> None:

@@ -34,12 +34,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signedIn = useRef(false);
 
   useEffect(() => {
-    getMe()
-      .then((me) => {
-        signedIn.current = true;
-        setState({ status: "in", me });
-      })
-      .catch(() => setState({ status: "out", ended: false }));
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const check = () =>
+      getMe()
+        .then((me) => {
+          signedIn.current = true;
+          setState({ status: "in", me });
+        })
+        .catch((error) => {
+          // Only the server saying "no session" means signed out; a network failure is retried.
+          if (error instanceof ApiError && error.status === 401) setState({ status: "out", ended: false });
+          else retry = setTimeout(check, 2000);
+        });
+    check();
     // The server ended the session while the app was open (expired, or logged out elsewhere).
     const ended = () => {
       if (!signedIn.current) return;
@@ -47,7 +54,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setState({ status: "out", ended: true });
     };
     window.addEventListener(SESSION_ENDED, ended);
-    return () => window.removeEventListener(SESSION_ENDED, ended);
+    return () => {
+      clearTimeout(retry);
+      window.removeEventListener(SESSION_ENDED, ended);
+    };
   }, []);
 
   const signOut = useCallback(async () => {

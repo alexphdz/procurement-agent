@@ -42,3 +42,6 @@ body { font-family: var(--font-sans); color: var(--ink); -webkit-font-smoothing:
 /* Links are ink, never the browser's blue (the prototypes' base rule). */
 .qx a { color: var(--ink); }
 .qx a:hover { color: var(--graphite); }
+
+/* A tab label never breaks across lines. */
+.qx-tabs button, .qx-tabs a { white-space: nowrap; }

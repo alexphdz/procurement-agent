@@ -2,8 +2,7 @@
 import { format, type SituationKind, type TickKind } from "../design-system";
 import type { Action, Board, Card, Column } from "./api";
 
-/** The case screen is UI-03: until then cases open in the current app. */
-export const caseHref = (id: string) => `/app#/cases/${encodeURIComponent(id)}`;
+export const caseHref = (id: string) => `#/cases/${encodeURIComponent(id)}`;
 
 const CLOSED_OK = new Set(["PO_SENT"]);
 

@@ -304,3 +304,23 @@ def test_a_sign_in_link_asked_from_the_official_ui_lands_in_it(tmp_path, monkeyp
     assert landed.headers["location"] == "/ui/#/"
     expired = client.get("/auth/verify?token=forged&ui=1", follow_redirects=False)
     assert expired.headers["location"] == "/ui/#/login?expired=1"
+
+
+# --- UI-03: what the official UI's case screen needs -------------------------------------------
+
+
+def test_the_case_view_shows_the_exact_outgoing_email_and_the_suppliers(store):
+    """The buyer approves what is really sent: subject per supplier and the full rendered body."""
+    from procurement_agent.tools.rfq import render_rfq_body
+
+    case = _pending(store)
+    detail = _client(store).get("/api/cases/PR-26-9001").json()
+    rfq = case.current_rfq
+    outgoing = detail["outgoing"]["rfq"]
+    assert outgoing["body"] == render_rfq_body(rfq)
+    assert set(outgoing["subjects"]) == set(rfq.supplier_ids)
+    first = rfq.supplier_ids[0]
+    info = detail["supplier_info"][first]
+    assert info["name"] in outgoing["subjects"][first] and "@" in info["email"]
+    assert detail["min_quotes"] == load_buyer_config().min_quotes
+    assert detail["outgoing"]["po"] is None

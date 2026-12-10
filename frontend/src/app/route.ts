@@ -5,6 +5,7 @@ export type Route =
   | { page: "login"; expired: boolean }
   | { page: "home" }
   | { page: "cases"; stage: Column | "all" }
+  | { page: "case"; id: string }
   | { page: "design-system" };
 
 const STAGES = new Set(["request", "rfq", "quotes", "comparison", "po", "done"]);
@@ -14,6 +15,8 @@ export function parse(hash: string): Route {
   const params = new URLSearchParams(query);
   if (path.startsWith("/login")) return { page: "login", expired: params.get("expired") === "1" };
   if (path.startsWith("/design-system")) return { page: "design-system" };
+  const one = /^\/cases\/(.+)$/.exec(path);
+  if (one) return { page: "case", id: decodeURIComponent(one[1]) };
   if (path.startsWith("/cases")) {
     const stage = params.get("stage") ?? "all";
     return { page: "cases", stage: STAGES.has(stage) ? (stage as Column) : "all" };
@@ -24,6 +27,7 @@ export function parse(hash: string): Route {
 export const href = {
   home: "#/",
   cases: (stage: Column | "all" = "all") => (stage === "all" ? "#/cases" : `#/cases?stage=${stage}`),
+  case: (id: string) => `#/cases/${encodeURIComponent(id)}`,
   // Screens of later phases still live in the current app.
   suppliers: "/app#/suppliers",
   history: "/app#/history",

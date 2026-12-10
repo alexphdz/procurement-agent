@@ -116,12 +116,14 @@ interface TabsProps<K extends string> {
   value: K;
   onChange: (key: K) => void;
   label: string;
+  /** Many sections in a narrow panel: wrap onto more rows instead of overflowing. */
+  wrap?: boolean;
 }
 
 /** Segmented filter or section switch, with counts. */
-export function Tabs<K extends string>({ items, value, onChange, label }: TabsProps<K>) {
+export function Tabs<K extends string>({ items, value, onChange, label, wrap }: TabsProps<K>) {
   return (
-    <div className="qx-tabs" role="tablist" aria-label={label}>
+    <div className="qx-tabs" role="tablist" aria-label={label} style={wrap ? { flexWrap: "wrap", borderRadius: 20 } : undefined}>
       {items.map((item) => (
         <button
           key={item.key}

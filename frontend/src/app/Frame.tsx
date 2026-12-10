@@ -12,12 +12,16 @@ interface FrameProps {
   /** Under the title; defaults to "Company · Thursday 10 Dec". */
   subtitle?: ReactNode;
   actions?: ReactNode;
+  /** A back link (the case screen). */
+  back?: { href: string; label: string };
+  /** Beside the title (the case's situation). */
+  aside?: ReactNode;
   onNewRequest: () => void;
   children: ReactNode;
 }
 
 /** The frame of every signed-in screen (§7): rail, top bar, email mode, agent address, offline. */
-export function Frame({ section, title, subtitle, actions, onNewRequest, children }: FrameProps) {
+export function Frame({ section, title, subtitle, actions, back, aside, onNewRequest, children }: FrameProps) {
   const me = useMe();
   const { signOut } = useSession();
   const { board, offlineSince } = useBoard();
@@ -57,6 +61,8 @@ export function Frame({ section, title, subtitle, actions, onNewRequest, childre
     <AppShell rail={rail}>
       <TopBar
         title={title}
+        back={back}
+        aside={switching ? null : aside}
         subtitle={switching ?? subtitle ?? `${me.company} · ${WEEKDAY.format(today)} ${format.day(today)}`}
         mode={board?.mode === "mailgun" ? "real" : "demo"}
         agentAddress={board?.buyer_address ?? ""}
