@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { AgentField, AppShell, Rail, TopBar, format, useToast, type Section } from "../design-system";
 import { switchCompany } from "./api";
+import { useAssistant } from "./chat/context";
 import { href } from "./route";
 import { useBoard, useMe, useSession } from "./session";
 
@@ -22,6 +23,7 @@ interface FrameProps {
 
 /** The frame of every signed-in screen (§7): rail, top bar, email mode, agent address, offline. */
 export function Frame({ section, title, subtitle, actions, back, aside, onNewRequest, children }: FrameProps) {
+  const assistant = useAssistant();
   const me = useMe();
   const { signOut } = useSession();
   const { board, offlineSince } = useBoard();
@@ -47,7 +49,7 @@ export function Frame({ section, title, subtitle, actions, back, aside, onNewReq
       needsYou={board?.needs_you.length ?? 0}
       hrefs={{ cases: href.home, suppliers: href.suppliers, history: href.history }}
       onNewRequest={onNewRequest}
-      onAssistant={() => (location.href = href.assistant)}
+      onAssistant={assistant.toggle}
       member={{ name: me.name, email: me.email ?? "", role: me.role ?? "admin", company: me.company }}
       otherCompanies={(me.companies ?? []).filter((c) => c.id !== me.organization_id)}
       onSwitchCompany={switchTo}

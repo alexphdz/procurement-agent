@@ -37,8 +37,6 @@ export const href = {
   suppliers: "#/suppliers",
   history: "#/history",
   team: "#/team",
-  // The assistant is UI-05: until then it lives in the current app.
-  assistant: "/app#/",
 };
 
 export function useRoute(): Route {

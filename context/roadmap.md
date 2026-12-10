@@ -59,7 +59,8 @@ How each part works: `context/architecture.md` (one section per phase) and `spec
    - UI-02 ✅ 2026-12-10 sign-in, frame, Cases home (all states), all cases, activity, New request.
    - UI-03 ✅ 2026-12-10 case screen: every state, decisions with the exact outgoing email, dialogs, case record.
    - UI-04 ✅ 2026-12-10 suppliers, purchase history, team.
-   - UI-05 assistant · then `/ui` replaces `/app`.
+   - UI-05 ✅ 2026-12-10 assistant panel.
+   - Next: `/ui` replaces `/app` (links in emails and sign-in point to it; the old UI is removed).
 7. **Production email**: send to real supplier addresses (no test allowlist), sender shown with the
    buyer's name and company, bounces handled.
 8. **Deployment**: one small server with Docker Compose (app + PostgreSQL/pgvector + Caddy HTTPS),

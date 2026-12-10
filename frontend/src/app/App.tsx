@@ -2,6 +2,8 @@ import { useState } from "react";
 import { AgentField, Icon, Pill, ToastProvider } from "../design-system";
 import { Catalog } from "../catalog/Catalog";
 import { CaseScreen } from "./case/CaseScreen";
+import { Assistant } from "./chat/Assistant";
+import { AssistantProvider, useAssistant } from "./chat/context";
 import { History } from "./directory/History";
 import { Suppliers } from "./directory/Suppliers";
 import { Team } from "./directory/Team";
@@ -37,7 +39,10 @@ function Gate() {
   }
   return (
     <BoardProvider>
-      <SignedIn route={route} />
+      <AssistantProvider>
+        <SignedIn route={route} />
+        <AssistantDock caseId={route.page === "case" ? route.id : null} />
+      </AssistantProvider>
     </BoardProvider>
   );
 }
@@ -115,4 +120,9 @@ function SignedIn({ route }: { route: Exclude<Route, { page: "login" | "design-s
       {dialogs}
     </>
   );
+}
+
+function AssistantDock({ caseId }: { caseId: string | null }) {
+  const { open, close } = useAssistant();
+  return open ? <Assistant caseId={caseId} onClose={close} /> : null;
 }

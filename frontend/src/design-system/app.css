@@ -45,3 +45,7 @@ body { font-family: var(--font-sans); color: var(--ink); -webkit-font-smoothing:
 
 /* A tab label never breaks across lines. */
 .qx-tabs button, .qx-tabs a { white-space: nowrap; }
+
+/* The assistant docks on the right; the screen stays visible and narrows beside it. */
+.qx-chatpanel { position: fixed; top: 0; right: 0; bottom: 0; width: 440px; max-width: 100vw; z-index: 30; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); }
+body.chat-open .qx-app .qx-body { right: 440px; }

@@ -376,3 +376,9 @@ each supplier's subject), `supplier_info` (name and the address really used) and
 "Industrial MRO"), `History.tsx` (stats, search, import, demo history) and `Team.tsx` (members,
 roles, activation, invitation). Routes `#/suppliers`, `#/history`, `#/team`. Only the assistant
 still opens in `/app`.
+
+## UI-05: assistant (official UI)
+`frontend/src/app/chat/`: `Assistant.tsx` (the panel: focus on the open case or all cases,
+messages with bold-only formatting, thinking, refusal, proposals and decision cards that confirm
+through `/api/chat/proposals/{id}/confirm|cancel`) and `context.tsx` (open/closed, remembered per
+browser; `body.chat-open` narrows the screen). Every screen of the buyer UI now exists in `/ui`.
