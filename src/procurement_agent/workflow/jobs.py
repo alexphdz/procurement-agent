@@ -67,6 +67,23 @@ class JobTracker:
                 jobs.append(job)
         return jobs
 
+    def finish(self, job: Job, result: dict) -> None:
+        """Keep what the job ended with, so the UI can tell the buyer (V1-03)."""
+        folder = self.folder / "results"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{job.id}.json").write_text(json.dumps(result, default=str), encoding="utf-8")
+
+    def status(self, job_id: str) -> dict | None:
+        """{running, result} of a job, or None if unknown."""
+        if not job_id.isalnum():
+            return None
+        running = (self.folder / f"{job_id}.json").exists()
+        path = self.folder / "results" / f"{job_id}.json"
+        result = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+        if not running and result is None:
+            return None
+        return {"running": running, "result": result}
+
     def write(self, job: Job) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
         path = self.folder / f"{job.id}.json"

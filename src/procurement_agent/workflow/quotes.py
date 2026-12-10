@@ -174,6 +174,23 @@ def close_reception_if_due(
         return case
 
 
+def close_reception_now(
+    case_id: str, by: str, store: CaseStore, config: BuyerConfig, now: datetime
+) -> Case:
+    """The buyer stops waiting for the remaining suppliers: same outcome as a deadline close."""
+    with store.lock(case_id):
+        case = store.load(case_id)
+        if case.state not in RECEIVING:
+            raise RfqError(f"Case {case_id} is {case.state}: not receiving quotes")
+        reception = quote_status(case, config, now, closed=True)
+        case.state = CLOSING_STATE[reception.outcome][0]
+        save_with_audit(
+            case, store, by, "reception_closed_by_buyer", **reception.model_dump(mode="json")
+        )
+        _finalize_comparison(case, store, config, now, reception)
+        return case
+
+
 def _close_if_due(
     case: Case, store: CaseStore, config: BuyerConfig, now: datetime
 ) -> ReceptionStatus:

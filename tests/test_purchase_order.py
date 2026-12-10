@@ -46,6 +46,7 @@ class FakeLLM:
             return PoCoverMessage(body="Estimados, adjuntamos nuestra orden de compra.")
         price, currency = self.quotes[self.sender]
         return ExtractedQuote(
+            declined=False,
             items=[
                 ExtractedQuotedItem(
                     rfq_item=1, quantity="", unit_text="", price=price, price_per_quantity=""
@@ -56,6 +57,7 @@ class FakeLLM:
             incoterm_place="Monterrey / Plant 02",
             lead_time_days="5",
             valid_until="",
+            valid_days="",
             payment_terms="30 días",
             cost_lines=[ExtractedCost(kind="FREIGHT", description="Flete", amount="300")],
             notes="",

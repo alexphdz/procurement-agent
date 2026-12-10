@@ -14,6 +14,7 @@ const shown = {};             // case_id → the comment box the buyer opened (k
 let currentCase = "";
 const corrections = {};       // case_id → true while the "correct the request" form is open
 const addingQuote = {};       // case_id → true while the "add a quote" form is open
+const closingNow = {};        // case_id → true while "close reception now" waits for confirmation
 
 // --- Helpers --------------------------------------------------------------------------------
 
@@ -42,12 +43,12 @@ const post = (path, data) => api(path, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data || {}),
 });
 
-function toast(text, bad = false) {
+function toast(text, bad = false, ms = 4500) {
   const el = document.createElement("div");
   el.className = `toast${bad ? " bad" : ""}`;
   el.textContent = text;
   document.getElementById("toasts").append(el);
-  setTimeout(() => el.remove(), 4500);
+  setTimeout(() => el.remove(), ms);
 }
 
 function setLive(ok) {
@@ -261,9 +262,16 @@ function invitePanel(detail) {
   const state = invites[detail.card.case_id] || {};
   if (!state.open) {
     if (addingQuote[detail.card.case_id]) return "";
+    if (closingNow[detail.card.case_id]) {
+      const q = detail.card.quotes;
+      return `<div class="panel action-panel row"><span>Stop waiting and compare the ${q ? q.received : 0} repl${q && q.received === 1 ? "y" : "ies"} received${q ? ` (of ${q.invited} invited)` : ""}? Suppliers who have not answered are left out; you can still add or invite later.</span>
+        <span class="spacer"></span><span class="row"><button class="btn" data-do="close-cancel">Cancel</button>
+        <button class="btn primary" data-do="close-confirm">Close reception now</button></span></div>`;
+    }
     return `<div class="panel row"><span class="muted">Quote by phone, WhatsApp or in your own inbox? Add it. Too few quotes? Invite more suppliers.</span>
       <span class="spacer"></span><span class="row">${detail.can_add_quote ? '<button class="btn" data-do="quote-open">+ Add a quote</button>' : ""}
-      <button class="btn" data-do="invite-open">+ Invite more suppliers</button></span></div>`;
+      <button class="btn" data-do="invite-open">+ Invite more suppliers</button>
+      ${detail.can_close_reception ? '<button class="btn" data-do="close-open">Close reception now</button>' : ""}</span></div>`;
   }
   if (!state.data) return '<div class="panel muted">Loading suppliers…</div>';
   const list = state.data.suppliers.length
@@ -536,7 +544,7 @@ function sections(detail) {
   if (c.quotes.length) {
     list.push(["quotes", `Quotes <span class="muted small">${detail.card.quotes ? `${detail.card.quotes.received} of ${detail.card.quotes.invited} replied` : c.quotes.length}</span>`,
       c.quotes.map((q) => `<div class="panel" style="box-shadow:none;border:1px solid var(--line)">
-        <div class="row"><b>${esc(supplierName(detail, q.supplier_id))}</b><span class="badge ${q.status === "VALID" ? "ok" : "bad"}">${esc(q.status)}</span><span class="muted small">${day(q.received_at)} ${clock(q.received_at)}</span>${quoteSource(q)}</div>
+        <div class="row"><b>${esc(supplierName(detail, q.supplier_id))}</b><span class="badge ${q.status === "VALID" ? "ok" : q.status === "DECLINED" ? "demo" : "bad"}">${esc(q.status === "DECLINED" ? "DECLINED TO QUOTE" : q.status)}</span><span class="muted small">${day(q.received_at)} ${clock(q.received_at)}</span>${quoteSource(q)}</div>
         <table><tr><th>Item</th><th class="num">Price</th><th>Per</th></tr>${q.items.map((i) => `<tr><td>${esc(i.description || `item ${i.rfq_item}`)}</td><td class="num">${money(i.price, q.currency)}</td><td>${esc(i.price_per_quantity ?? "")} ${esc(i.unit || "")}</td></tr>`).join("")}</table>
         <div class="small muted">${incoterm(q.incoterm)} · lead time ${q.lead_time_days ?? "—"} d · ${esc(q.payment_terms || "")}</div>
         ${q.issues.map((i) => `<span class="badge bad flag" title="${esc(i.detail)}">${esc(i.flag)}</span>`).join("")}
@@ -638,6 +646,17 @@ function bindActions(detail) {
     button.disabled = true;
     try { await api(`/api/cases/${id}/correct-document`, { method: "POST", body: data }); await done("Reading the corrected document"); }
     catch (e) { correctError(e.message); button.disabled = false; }
+  });
+  on("close-open", () => { closingNow[caseId] = true; lastRender = ""; renderCase(detail); });
+  on("close-cancel", () => { delete closingNow[caseId]; lastRender = ""; renderCase(detail); });
+  on("close-confirm", async (button) => {
+    button.disabled = true;
+    try {
+      await post(`/api/cases/${id}/close-reception`, {});
+      delete closingNow[caseId];
+      toast("Reception closed: comparing what arrived");
+      lastRender = ""; await refresh();
+    } catch (e) { toast(e.message, true); button.disabled = false; }
   });
   on("quote-open", () => { addingQuote[caseId] = true; lastRender = ""; renderCase(detail); });
   on("quote-cancel", () => { delete addingQuote[caseId]; lastRender = ""; renderCase(detail); });
@@ -742,15 +761,34 @@ form.addEventListener("submit", async (e) => {
   if (!fileInput.files.length) data.delete("file");
   const errorEl = document.getElementById("request-error");
   try {
-    await api("/api/requests", { method: "POST", body: data });
+    const { job_id } = await api("/api/requests", { method: "POST", body: data });
     dialog.close();
     toast("Request received: watch the agent work on it");
     if (route().page !== "board") location.hash = "#/"; else { lastRender = ""; refresh(); }
+    followJob(job_id);
   } catch (err) {
     errorEl.textContent = err.message;
     errorEl.hidden = false;
   }
 });
+
+// What a new request turned out to be (V1-03): a new case, or a follow-up of an existing one.
+async function followJob(jobId, tries = 90) {
+  for (let i = 0; i < tries; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    let job;
+    try { job = await api(`/api/jobs/${jobId}`); } catch { return; }
+    if (job.running || !job.result) continue;
+    const r = job.result;
+    if (r.error) return toast(`The request could not be processed: ${r.error}`, true, 10000);
+    if (r.created) return toast(`New case ${r.case_id} created`);
+    const f = r.follow_up;
+    const what = { DUPLICATE: "a duplicate", CORRECTION: "a correction", CANCELLATION: "a cancellation" }[f.kind] || f.kind.toLowerCase();
+    toast(`Recognized as ${what} of ${r.case_id} (${f.case_state.replace(/_/g, " ").toLowerCase()}): no new case was created. Opening it.`, false, 10000);
+    location.hash = `#/cases/${r.case_id}`;
+    return;
+  }
+}
 
 // --- Supplier directory (Phase 19) -----------------------------------------------------------
 // Rendered on demand (not every 2 s) so typing and the import preview are never interrupted.

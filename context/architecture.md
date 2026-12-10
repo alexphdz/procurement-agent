@@ -295,3 +295,14 @@ email the document's `From` (and `case.inbound.metadata["from"]`) is the origina
 forward is unchanged (allowed requesters); the extraction prompt (rule 14) takes the requester
 from the forwarded message. The case page shows "Forwarded by …".
 
+## V1-03: fixes from the 2026-12-09 test
+- Declines: `ExtractedQuote.declined` (prompt rule 10) → `Quote.status = DECLINED` (no flags,
+  counts as replied, comparison reason `DECLINED`). A reply with prices is never a decline.
+- Validity: `ExtractedQuote.valid_days`; `tools/quotes._to_quote` sets `valid_until` = received
+  date + days when no date is written.
+- `workflow/quotes.close_reception_now` (button "Close reception now",
+  `POST /api/cases/{id}/close-reception`): same outcome as a deadline close, audit
+  `reception_closed_by_buyer`.
+- Job results: `JobTracker.finish/status` (`runtime/jobs/results/`), `GET /api/jobs/{id}`; the UI
+  follows a new request's job and says whether a case was created or it was a follow-up.
+

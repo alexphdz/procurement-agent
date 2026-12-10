@@ -160,6 +160,7 @@ def install(
             "can_invite": case.state in INVITABLE,
             "can_correct": case.state in BEFORE_RFQ_SENT,
             "can_add_quote": case.state in QUOTABLE,
+            "can_close_reception": case.state in RECEIVING,
         }
 
     @api.get("/cases/{case_id}/files/{name}")
@@ -225,7 +226,7 @@ def install(
             def on_tool(call: ToolCall) -> None:
                 tracker.update(job, label=TOOL_WORDS.get(call.tool, f"Agent: {call.tool}"))
 
-            route_document(
+            outcome = route_document(
                 read(),
                 get_llm(),
                 store,
@@ -234,6 +235,22 @@ def install(
                 source=f"UI: {source}",
                 on_case=on_case,
                 on_tool_call=on_tool,
+            )
+            record = outcome.follow_up
+            tracker.finish(
+                job,
+                {
+                    "case_id": outcome.case.case_id,
+                    "created": record is None,
+                    "follow_up": None
+                    if record is None
+                    else {
+                        "kind": record.kind,
+                        "status": record.status,
+                        "summary": record.summary,
+                        "case_state": outcome.case.state,
+                    },
+                },
             )
 
     # --- Human gates ----------------------------------------------------------------------
@@ -336,6 +353,24 @@ def install(
                 lambda job, t: _simulate(case_id, store, config, job, t, ids),
             )
         return {"status": "invited", "supplier_ids": ids}
+
+    @api.get("/jobs/{job_id}")
+    def job_status(job_id: str) -> dict[str, Any]:
+        status = JobTracker(get_store()).status(job_id)
+        if status is None:
+            raise HTTPException(404, "Unknown job")
+        return status
+
+    @api.post("/cases/{case_id}/close-reception")
+    def close_reception(case_id: str) -> dict[str, str]:
+        """The buyer stops waiting for the remaining suppliers (V1-03)."""
+        from procurement_agent.workflow.quotes import close_reception_now
+
+        store, config = get_store(), get_config()
+        idle(store, case_id)
+        load(store, case_id)
+        _gate(lambda: close_reception_now(case_id, buyer(config), store, config, datetime.now(UTC)))
+        return {"status": "closed"}
 
     # --- Quotes received outside the flow (V1-01) ---------------------------------------------
 
@@ -881,6 +916,7 @@ class _resume:
 
         (self.tracker.folder / f"{self.job.id}.json").unlink(missing_ok=True)
         if error is not None:
+            self.tracker.finish(self.job, {"error": str(error).splitlines()[0][:300]})
             self.tracker.store.append_audit(
                 AuditEvent(
                     case_id=self.job.case_id or "system",

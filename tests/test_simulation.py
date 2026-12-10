@@ -125,6 +125,7 @@ class FakeLLM:
                 subject="RE: Request for Quotation RFQ-PR-26-9001", body="Prices attached."
             )
         return ExtractedQuote(
+            declined=False,
             items=[
                 ExtractedQuotedItem(
                     rfq_item=n, quantity="", unit_text="", price="100", price_per_quantity=""
@@ -136,6 +137,7 @@ class FakeLLM:
             incoterm_place="Monterrey / Plant 02",
             lead_time_days="5",
             valid_until="",
+            valid_days="",
             payment_terms="",
             cost_lines=[],
             notes="",

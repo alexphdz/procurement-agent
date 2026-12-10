@@ -39,7 +39,7 @@ How each part works: `context/architecture.md` (one section per phase) and `spec
    buyer's own mailbox, by WhatsApp or by phone.
 2. ✅ 2026-12-09 **Forwarded requests**: when the buyer forwards a request ("Fwd:"), the original requester and
    message are read from the forwarded body, not taken from the buyer.
-3. **Fixes from the 2026-12-09 test**:
+3. ✅ 2026-12-09 **Fixes from the 2026-12-09 test**:
    - Supplier declines ("we cannot quote for now") → DECLINED, not an INCOMPLETE quote.
    - **Close reception now** button (compare what arrived without waiting for the rest).
    - Clear notice when "+ New request" is recognized as a duplicate/correction of an existing case.

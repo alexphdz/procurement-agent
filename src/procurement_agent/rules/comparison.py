@@ -50,7 +50,10 @@ def compare_quotes(
 
 
 def _row(quote: Quote, rfq: Rfq, config: BuyerConfig, name: str) -> ComparisonRow:
-    if quote.status != QuoteStatus.VALID:
+    if quote.status == QuoteStatus.DECLINED:
+        reasons = [QuoteIssue(flag=QuoteFlag.DECLINED, detail="The supplier declined to quote")]
+        warnings: list[QuoteIssue] = []
+    elif quote.status != QuoteStatus.VALID:
         reasons = [
             QuoteIssue(flag=QuoteFlag.EXTRACTION_FAILED, detail=f"Extraction failed: {quote.error}")
         ]

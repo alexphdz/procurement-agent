@@ -60,6 +60,7 @@ class FakeLLM:
 
     def extract(self, system_prompt, user_text, output_model):
         return ExtractedQuote(
+            declined=False,
             items=[
                 ExtractedQuotedItem(
                     rfq_item=1, quantity="", unit_text="", price=self.price, price_per_quantity=""
@@ -70,6 +71,7 @@ class FakeLLM:
             incoterm_place="Monterrey / Plant 02",
             lead_time_days="5",
             valid_until="",
+            valid_days="",
             payment_terms="30 days",
             cost_lines=[],
             notes="",

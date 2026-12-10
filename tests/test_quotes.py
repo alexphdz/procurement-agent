@@ -90,12 +90,14 @@ def _item(rfq_item, price, **overrides) -> ExtractedQuotedItem:
 
 def _extracted(**overrides) -> ExtractedQuote:
     data = {
+        "declined": False,
         "items": [_item(1, "250"), _item(2, "1,200", price_per_quantity="10", unit_text="pzas")],
         "currency": "MXN",
         "incoterm_rule": "DAP",
         "incoterm_place": "Monterrey Plant 02",
         "lead_time_days": "5",
         "valid_until": "2026-12-31",
+        "valid_days": "",
         "payment_terms": "30 días",
         "cost_lines": [ExtractedCost(kind="FREIGHT", description="Flete", amount="$300")],
         "notes": "",

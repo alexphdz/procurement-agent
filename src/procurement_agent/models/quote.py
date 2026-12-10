@@ -35,6 +35,7 @@ class WebhookPayload(StrictModel):
 class QuoteStatus(StrEnum):
     VALID = "VALID"
     EXTRACTION_FAILED = "EXTRACTION_FAILED"  # kept with its raw message, never dropped
+    DECLINED = "DECLINED"  # the supplier answered that they will not quote (counts as replied)
 
 
 class QuoteSource(StrEnum):
@@ -53,6 +54,7 @@ class QuoteFlag(StrEnum):
     EXTRACTION_FAILED = "EXTRACTION_FAILED"  # the reply could not be read (comparison reason)
     UNGROUNDED_VALUE = "UNGROUNDED_VALUE"  # a price/cost not written in the email or attachments
     SUSPICIOUS_CONTENT = "SUSPICIOUS_CONTENT"  # text that addresses the AI (possible injection)
+    DECLINED = "DECLINED"  # the supplier declined to quote (comparison reason)
 
 
 class QuoteIssue(StrictModel):

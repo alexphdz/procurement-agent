@@ -34,6 +34,7 @@ class FakeLLM:
         self.calls += 1
         self.last_text = user_text
         return ExtractedQuote(
+            declined=False,
             items=[
                 ExtractedQuotedItem(
                     rfq_item=1, quantity="", unit_text="", price="250", price_per_quantity=""
@@ -44,6 +45,7 @@ class FakeLLM:
             incoterm_place="Monterrey / Plant 02",
             lead_time_days="5",
             valid_until="",
+            valid_days="",
             payment_terms="30 días",
             cost_lines=[],
             notes="",

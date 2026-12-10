@@ -2,6 +2,7 @@
 Matching is code (and a security boundary); extraction is LLM + code normalization."""
 
 import re
+from datetime import timedelta
 
 from pydantic import ValidationError
 
@@ -130,6 +131,8 @@ def _user_text(payload: WebhookPayload, rfq: Rfq) -> str:
 
 
 def _to_quote(extracted: ExtractedQuote, rfq: Rfq, base: dict) -> Quote:
+    if extracted.declined and not any(parse_number(i.price) for i in extracted.items):
+        return Quote(**base, status=QuoteStatus.DECLINED, notes=blank_to_none(extracted.notes))
     items = []
     for item in extracted.items:
         if not 1 <= item.rfq_item <= len(rfq.items):
@@ -156,7 +159,8 @@ def _to_quote(extracted: ExtractedQuote, rfq: Rfq, base: dict) -> Quote:
         if rule in set(IncotermRule) and place
         else None,
         lead_time_days=parse_int(extracted.lead_time_days),
-        valid_until=parse_date(extracted.valid_until),
+        valid_until=parse_date(extracted.valid_until)
+        or _days_after(base["received_at"], parse_int(extracted.valid_days)),
         payment_terms=blank_to_none(extracted.payment_terms),
         cost_lines=[
             CostLine(kind=c.kind, description=c.description, amount=parse_number(c.amount))
@@ -165,3 +169,8 @@ def _to_quote(extracted: ExtractedQuote, rfq: Rfq, base: dict) -> Quote:
         ],
         notes=blank_to_none(extracted.notes),
     )
+
+
+def _days_after(received_at, days: int | None):
+    """ "Valid 30 days" without a written date: counted from the day the reply arrived."""
+    return received_at.date() + timedelta(days=days) if days else None

@@ -21,12 +21,14 @@ class ExtractedCost(BaseModel):
 
 
 class ExtractedQuote(BaseModel):
+    declined: bool  # the supplier says they cannot / will not quote (V1-03)
     items: list[ExtractedQuotedItem]
     currency: str
     incoterm_rule: str
     incoterm_place: str
     lead_time_days: str
     valid_until: str
+    valid_days: str  # "30" for "valid 30 days" (code turns it into a date)
     payment_terms: str
     cost_lines: list[ExtractedCost]
     notes: str
