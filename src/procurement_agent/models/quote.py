@@ -37,6 +37,12 @@ class QuoteStatus(StrEnum):
     EXTRACTION_FAILED = "EXTRACTION_FAILED"  # kept with its raw message, never dropped
 
 
+class QuoteSource(StrEnum):
+    EMAIL = "EMAIL"  # the supplier replied to our reply address
+    FORWARDED = "FORWARDED"  # the buyer forwarded the supplier's email to the agent
+    ENTERED = "ENTERED"  # the buyer added it on the case page (file or typed text)
+
+
 class QuoteFlag(StrEnum):
     INCOMPLETE = "INCOMPLETE"
     CURRENCY_MISMATCH = "CURRENCY_MISMATCH"
@@ -106,3 +112,5 @@ class Quote(StrictModel):
     notes: str | None = None
     issues: list[QuoteIssue] = Field(default_factory=list)  # set by rules/quote_flags.py
     error: str | None = None  # why extraction failed
+    source: QuoteSource = QuoteSource.EMAIL
+    added_by: str | None = None  # who brought it in (FORWARDED / ENTERED)

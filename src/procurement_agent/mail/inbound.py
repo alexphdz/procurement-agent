@@ -309,6 +309,8 @@ def _process_buyer_message(
     from procurement_agent.workflow.intake import CaseExistsError
 
     payload = result.payload
+    if _forwarded_quote(result, store, config, llm, on_case):
+        return
     if was_sent_by_us(payload.in_reply_to, store):
         result.status, result.detail = "reply", f"Reply to our email {payload.in_reply_to}"
     elif not is_allowed_requester(payload.from_email, config.email):
@@ -349,6 +351,44 @@ def _process_buyer_message(
             if outcome.error:
                 result.detail += f" (agent: {outcome.error})"
     _update_status(result, store)
+
+
+def _forwarded_quote(
+    result: InboundResult, store: CaseStore, config: BuyerConfig, llm: LLM, on_case: Callable
+) -> bool:
+    """A buyer forwarding a supplier's reply that mentions one of our RFQs (V1-01). Only the
+    buyer's own addresses are trusted: anyone else could forge a quote this way."""
+    from procurement_agent.mail.forwarded import is_buyer_address, match_forwarded_quote, rfq_ids
+    from procurement_agent.models.quote import QuoteSource
+    from procurement_agent.tools.quotes import QuoteRejected
+    from procurement_agent.tools.rfq import RfqError
+    from procurement_agent.workflow.quotes import add_buyer_quote
+
+    payload = result.payload
+    if not is_buyer_address(payload.from_email, config.email) or not rfq_ids(payload):
+        return False
+    try:
+        case, supplier = match_forwarded_quote(payload, store, config.email)
+        on_case(case)
+        case = add_buyer_quote(
+            case.case_id,
+            supplier.id,
+            payload,
+            QuoteSource.FORWARDED,
+            payload.from_email,
+            llm,
+            store,
+            config,
+            payload.received_at,
+        )
+    except (QuoteRejected, RfqError) as error:
+        result.status, result.detail = "rejected", str(error)
+    else:
+        quote = case.quotes[-1]
+        result.status = "quote"
+        result.detail = f"Case {case.case_id}: forwarded {quote.quote_id} ({quote.status})"
+    _update_status(result, store)
+    return True
 
 
 REPROCESSABLE = {"ignored_sender", "rejected", "failed", "unreadable_request", "stored"}

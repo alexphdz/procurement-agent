@@ -27,7 +27,11 @@ class ReceptionStatus(BaseModel):
     outcome: ReceptionOutcome
 
 
-def quote_status(case: Case, config: BuyerConfig, now: datetime) -> ReceptionStatus:
+def quote_status(
+    case: Case, config: BuyerConfig, now: datetime, closed: bool = False
+) -> ReceptionStatus:
+    """`closed=True`: reception is already closed (a quote added by the buyer afterwards), so
+    the outcome only depends on the number of valid quotes."""
     rfq = case.current_rfq
     current = case.current_quotes()
     received = {q.supplier_id for q in current} & set(rfq.supplier_ids)
@@ -35,7 +39,7 @@ def quote_status(case: Case, config: BuyerConfig, now: datetime) -> ReceptionSta
     deadline_passed = now.date() > rfq.response_deadline
     everyone_replied = len(received) == len(rfq.supplier_ids)
 
-    if everyone_replied or deadline_passed:
+    if closed or everyone_replied or deadline_passed:
         enough = valid >= config.min_quotes
         outcome = ReceptionOutcome.CLOSED if enough else ReceptionOutcome.INSUFFICIENT
     else:

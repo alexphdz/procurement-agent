@@ -41,6 +41,8 @@ class EmailSettings(StrictModel):
     allowed_recipients: list[str] = Field(default_factory=list)
     # Who may start a purchase request by emailing the buyer address: addresses or "@domain".
     allowed_requesters: list[str] = Field(default_factory=list)
+    # The buyer's own mailboxes: only their forwards are read as supplier quotes (V1-01).
+    buyer_addresses: list[str] = Field(default_factory=list)
     # Test phase: fictitious suppliers' emails are replaced by these inboxes (stable rule).
     test_supplier_inboxes: list[str] = Field(default_factory=list)
 

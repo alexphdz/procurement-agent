@@ -87,6 +87,12 @@ Who may start a request by emailing `pa-alexis@quoly.app` is set in `config/buye
 `email.allowed_requesters` (exact addresses or `@domain`). Others are stored but not processed;
 after allowing a sender, run `uv run procure reprocess "<Message-Id>"` (see `procure inbox`).
 
+## Supplier replies forwarded by the buyer
+If a supplier answers to the buyer's own mailbox, the buyer forwards that email (with the RFQ ID,
+e.g. `RFQ-PR-26-9303`, in the subject or body) to `pa-alexis@quoly.app`. Only forwards from
+`email.buyer_addresses` in `config/buyer.json` are read as quotes; the supplier is the original
+sender inside the forwarded message. Quotes by phone/WhatsApp: "+ Add a quote" on the case page.
+
 ## Running the real test
 
 ```bash

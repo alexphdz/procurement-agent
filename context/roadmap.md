@@ -34,7 +34,7 @@ How each part works: `context/architecture.md` (one section per phase) and `spec
 | Safety and cost | Prompt-injection defenses, per-case lock, audit trail, AI cost per call |
 
 ## V1 (MVP) backlog, in order
-1. **Supplier replies outside the flow**: the buyer forwards a supplier reply to the agent address,
+1. ✅ 2026-12-09 **Supplier replies outside the flow**: the buyer forwards a supplier reply to the agent address,
    or uploads the quote PDF / types the price on the case page. Real suppliers often answer to the
    buyer's own mailbox, by WhatsApp or by phone.
 2. **Forwarded requests**: when the buyer forwards a request ("Fwd:"), the original requester and
@@ -51,7 +51,7 @@ How each part works: `context/architecture.md` (one section per phase) and `spec
    database; approvals signed by the logged-in user.
 5. **Buyer notifications by email**: "something needs you" (RFQ / questions / PO to approve,
    comparison ready, too few quotes, follow-up after sending, agent failure) with a link to the
-   case. Spec: `specs/phase-21-buyer-notifications/` (email only in V1).
+   case. Spec: `specs/v1-05-buyer-notifications/` (email only in V1).
 6. **Production email**: send to real supplier addresses (no test allowlist), sender shown with the
    buyer's name and company, bounces handled.
 7. **Deployment**: one small server with Docker Compose (app + PostgreSQL/pgvector + Caddy HTTPS),

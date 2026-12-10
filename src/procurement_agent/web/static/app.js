@@ -13,6 +13,7 @@ const invites = {};           // case_id → { open, data } of the "invite more 
 const shown = {};             // case_id → the comment box the buyer opened (kept across refreshes)
 let currentCase = "";
 const corrections = {};       // case_id → true while the "correct the request" form is open
+const addingQuote = {};       // case_id → true while the "add a quote" form is open
 
 // --- Helpers --------------------------------------------------------------------------------
 
@@ -227,6 +228,7 @@ function renderCase(detail) {
     <div class="panel"><div class="steps">${detail.steps.map(stepHtml).join("")}</div></div>
     ${nowPanel(detail)}
     ${invitePanel(detail)}
+    ${quotePanel(detail)}
     ${correctPanel(detail)}
     ${sections(detail).map(([k, title, body]) => `<details class="section" data-key="${k}" ${open.has(k) ? "open" : ""}><summary>${title}</summary><div class="body">${body}</div></details>`).join("")}
   </div>`;
@@ -258,8 +260,10 @@ function invitePanel(detail) {
   if (!detail.can_invite || detail.card.busy) return "";
   const state = invites[detail.card.case_id] || {};
   if (!state.open) {
-    return `<div class="panel row"><span class="muted">Too few or no comparable quotes? Send the same RFQ to more suppliers.</span>
-      <span class="spacer"></span><button class="btn" data-do="invite-open">+ Invite more suppliers</button></div>`;
+    if (addingQuote[detail.card.case_id]) return "";
+    return `<div class="panel row"><span class="muted">Quote by phone, WhatsApp or in your own inbox? Add it. Too few quotes? Invite more suppliers.</span>
+      <span class="spacer"></span><span class="row">${detail.can_add_quote ? '<button class="btn" data-do="quote-open">+ Add a quote</button>' : ""}
+      <button class="btn" data-do="invite-open">+ Invite more suppliers</button></span></div>`;
   }
   if (!state.data) return '<div class="panel muted">Loading suppliers…</div>';
   const list = state.data.suppliers.length
@@ -281,6 +285,23 @@ function invitePanel(detail) {
     <p class="error" id="invite-error" hidden></p>
     <div class="row end"><button class="btn" data-do="invite-cancel">Cancel</button>
       <button class="btn primary" data-do="invite-send">Approve and send</button></div></div>`;
+}
+
+// "Add a quote" (V1-01): a quote received outside our reply address, read like an emailed one.
+function quotePanel(detail) {
+  if (!detail.can_add_quote || detail.card.busy || !addingQuote[detail.card.case_id]) return "";
+  const invited = rfqOf(detail.case).supplier_ids;
+  const closed = ["COMPARISON_READY", "QUOTES_INSUFFICIENT"].includes(detail.case.state);
+  return `<div class="panel action-panel"><h2>Add a quote</h2>
+    <p class="muted small">For a quote that did not come to the agent: by phone, WhatsApp or to your own inbox. Attach the file and/or write what the supplier said. The agent reads it like an emailed quote.${closed ? " Reception stays closed: the comparison is redone with this quote." : ""} Tip: you can also forward the supplier's email to the agent address.</p>
+    <div class="grid-form">
+      <select data-keep="q-supplier">${invited.map((sid) => `<option value="${esc(sid)}">${esc(supplierName(detail, sid))}</option>`).join("")}</select>
+      <input type="file" id="q-file" accept=".pdf,.xlsx,.txt,.eml">
+    </div>
+    <textarea data-keep="q-text" rows="3" placeholder="e.g. 245 MXN per box, delivery in 4 days, DAP Monterrey / Plant 02, valid 30 days"></textarea>
+    <p class="error" id="quote-error" hidden></p>
+    <div class="row end"><button class="btn" data-do="quote-cancel">Cancel</button>
+      <button class="btn primary" data-do="quote-send">Add quote</button></div></div>`;
 }
 
 // "Correct the request" (Phase 15): only until the RFQ is sent; the case goes back to the analysis.
@@ -359,6 +380,8 @@ function nowPanel(detail) {
 const rfqOf = (c) => c.rfq_versions[c.rfq_versions.length - 1];
 const poOf = (c) => c.po_versions[c.po_versions.length - 1];
 const supplierName = (detail, sid) => detail.suppliers[sid] || sid;
+const quoteSource = (q) => q.source === "FORWARDED" ? `<span class="badge demo">Forwarded by ${esc(q.added_by)}</span>`
+  : q.source === "ENTERED" ? `<span class="badge demo">Added by ${esc(q.added_by)}</span>` : "";
 
 // A comment box under the action buttons (reject / request changes), opened by its button.
 function box(name, placeholder, button, cls = "") {
@@ -417,7 +440,7 @@ function comparisonTable(detail, pick) {
       <td>${r.on_time === true ? "✓" : r.on_time === false ? '<span style="color:var(--bad)">late</span>' : "—"}</td>
       <td class="num">${r.score != null ? (r.score * 100).toFixed(1) : "—"}</td>
       <td>${historyBadge(r, cmp)}</td>
-      <td class="small">${[...(r.reasons || []), ...(r.warnings || [])].map((w) => `<div>${esc(w)}</div>`).join("")}</td></tr>`).join("")}</table>
+      <td class="small">${[...(r.reasons || []), ...(r.warnings || [])].map((w) => `<div>${esc(typeof w === "string" ? w : `${w.flag}: ${w.detail}`)}</div>`).join("")}</td></tr>`).join("")}</table>
     <p class="muted small">${esc(cmp.summary)}</p>
     ${base && base.n ? `<p class="small">📈 <b>Past purchases</b> of similar items (${base.n}, ${esc(base.unit)} in ${esc(base.currency)}): median <b>${money(base.median, base.currency)}</b> · last ${money(base.last_price, base.currency)} (${esc(base.last_date)}, ${esc(base.last_supplier)}). <a href="#/history">See history</a></p>`
       : base ? '<p class="small muted">📈 No comparable past purchases of this item yet.</p>' : ""}`;
@@ -512,12 +535,12 @@ function sections(detail) {
   if (c.quotes.length) {
     list.push(["quotes", `Quotes <span class="muted small">${detail.card.quotes ? `${detail.card.quotes.received} of ${detail.card.quotes.invited} replied` : c.quotes.length}</span>`,
       c.quotes.map((q) => `<div class="panel" style="box-shadow:none;border:1px solid var(--line)">
-        <div class="row"><b>${esc(supplierName(detail, q.supplier_id))}</b><span class="badge ${q.status === "VALID" ? "ok" : "bad"}">${esc(q.status)}</span><span class="muted small">${day(q.received_at)} ${clock(q.received_at)}</span></div>
+        <div class="row"><b>${esc(supplierName(detail, q.supplier_id))}</b><span class="badge ${q.status === "VALID" ? "ok" : "bad"}">${esc(q.status)}</span><span class="muted small">${day(q.received_at)} ${clock(q.received_at)}</span>${quoteSource(q)}</div>
         <table><tr><th>Item</th><th class="num">Price</th><th>Per</th></tr>${q.items.map((i) => `<tr><td>${esc(i.description || `item ${i.rfq_item}`)}</td><td class="num">${money(i.price, q.currency)}</td><td>${esc(i.price_per_quantity ?? "")} ${esc(i.unit || "")}</td></tr>`).join("")}</table>
         <div class="small muted">${incoterm(q.incoterm)} · lead time ${q.lead_time_days ?? "—"} d · ${esc(q.payment_terms || "")}</div>
         ${q.issues.map((i) => `<span class="badge bad flag" title="${esc(i.detail)}">${esc(i.flag)}</span>`).join("")}
         ${q.error ? `<p class="error">${esc(q.error)}</p>` : ""}
-        <details><summary class="small muted">Email</summary><pre class="message">${esc(q.payload?.body)}</pre></details></div>`).join("")]);
+        <details><summary class="small muted">${q.source === "ENTERED" ? "What was entered" : "Email"}</summary><pre class="message">${esc(q.payload?.body)}</pre></details></div>`).join("")]);
   }
 
   if (c.comparison && detail.card.action !== "choose_supplier") {
@@ -614,6 +637,25 @@ function bindActions(detail) {
     button.disabled = true;
     try { await api(`/api/cases/${id}/correct-document`, { method: "POST", body: data }); await done("Reading the corrected document"); }
     catch (e) { correctError(e.message); button.disabled = false; }
+  });
+  on("quote-open", () => { addingQuote[caseId] = true; lastRender = ""; renderCase(detail); });
+  on("quote-cancel", () => { delete addingQuote[caseId]; lastRender = ""; renderCase(detail); });
+  on("quote-send", async (button) => {
+    const errorEl = document.getElementById("quote-error");
+    const data = new FormData();
+    const file = document.getElementById("q-file").files[0];
+    const typed = view.querySelector('[data-keep="q-text"]').value.trim();
+    if (!file && !typed) { errorEl.textContent = "Attach a file or write the quote"; errorEl.hidden = false; return; }
+    data.append("supplier_id", view.querySelector('[data-keep="q-supplier"]').value);
+    data.append("text", typed);
+    if (file) data.append("file", file);
+    button.disabled = true;
+    try {
+      await api(`/api/cases/${id}/quotes`, { method: "POST", body: data });
+      delete addingQuote[caseId];
+      toast("Reading the quote: it will appear in Quotes");
+      lastRender = ""; await refresh();
+    } catch (e) { errorEl.textContent = e.message; errorEl.hidden = false; button.disabled = false; }
   });
   on("invite-cancel", () => { delete invites[caseId]; lastRender = ""; renderCase(detail); });
   on("invite-send", async (button) => {

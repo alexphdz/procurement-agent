@@ -57,6 +57,7 @@
     "buyer_mailbox": "pa-alexis",
     "buyer_display_name": "Alexis — Demo Manufacturing",
     "allowed_requesters": ["codeandalex@gmail.com", "alexphyt@gmail.com"],
+    "buyer_addresses": ["alexphyt@gmail.com", "codeandalex@gmail.com"],
     "allowed_recipients": [
       "codeandalex+sup1@gmail.com",
       "codeandalex+sup2@gmail.com",

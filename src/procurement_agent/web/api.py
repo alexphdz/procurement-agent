@@ -30,9 +30,11 @@ from procurement_agent.tools.suppliers import load_suppliers
 from procurement_agent.web import views
 from procurement_agent.workflow.invitations import INVITABLE
 from procurement_agent.workflow.jobs import Job, JobTracker, busy_cases
+from procurement_agent.workflow.quotes import CLOSED, RECEIVING
 
 STATIC = Path(__file__).parent / "static"
 UPLOAD_TYPES = {".txt", ".eml", ".pdf", ".xlsx", ".json"}
+QUOTABLE = RECEIVING + CLOSED  # the buyer may add a quote until a supplier is chosen (V1-01)
 TOOL_WORDS = {
     "search_suppliers": "Agent: searching suppliers",
     "draft_rfq": "Agent: drafting the RFQ",
@@ -157,6 +159,7 @@ def install(
             "po_formats": [str(f) for f in get_config().purchase_order_formats],
             "can_invite": case.state in INVITABLE,
             "can_correct": case.state in BEFORE_RFQ_SENT,
+            "can_add_quote": case.state in QUOTABLE,
         }
 
     @api.get("/cases/{case_id}/files/{name}")
@@ -333,6 +336,58 @@ def install(
                 lambda job, t: _simulate(case_id, store, config, job, t, ids),
             )
         return {"status": "invited", "supplier_ids": ids}
+
+    # --- Quotes received outside the flow (V1-01) ---------------------------------------------
+
+    @api.post("/cases/{case_id}/quotes")
+    async def add_quote(
+        case_id: str,
+        background: BackgroundTasks,
+        supplier_id: str = Form(...),
+        text: str = Form(default=""),
+        file: UploadFile | None = None,
+    ) -> dict[str, str]:
+        """A quote the supplier gave by phone, WhatsApp or to the buyer's own mailbox."""
+        from procurement_agent.models.quote import Attachment, QuoteSource, WebhookPayload
+        from procurement_agent.workflow.quotes import add_buyer_quote, check_buyer_quote
+
+        store, config = get_store(), get_config()
+        has_file = file is not None and bool(file.filename)
+        if not text.strip() and not has_file:
+            raise HTTPException(400, "Write the quote text or attach a file")
+        idle(store, case_id)
+        _gate(lambda: check_buyer_quote(load(store, case_id), supplier_id))
+        read = await _document(store, "", file) if has_file else None
+        name = next((s.name for s in load_suppliers() if s.id == supplier_id), supplier_id)
+
+        def work(job: Job, tracker: JobTracker) -> None:
+            attachments = []
+            if read is not None:
+                doc = read()
+                size = len(doc.text)
+                attachments.append(Attachment(name=file.filename, text=doc.text, size=size))
+            payload = WebhookPayload(
+                from_email=buyer_address(config.email),
+                to=buyer_address(config.email),
+                subject=f"Quote from {name} added by {buyer(config)}",
+                body=text,
+                attachments=attachments,
+                received_at=datetime.now(UTC),
+            )
+            add_buyer_quote(
+                case_id,
+                supplier_id,
+                payload,
+                QuoteSource.ENTERED,
+                buyer(config),
+                get_llm(),
+                store,
+                config,
+                datetime.now(UTC),
+            )
+
+        _background(background, store, case_id, f"Reading the quote from {name}", work)
+        return {"status": "reading"}
 
     # --- Request changes and corrections (Phase 15) ------------------------------------------
 

@@ -257,7 +257,10 @@ def describe(event: AuditEvent) -> dict[str, Any]:
     details = event.details
     detail = ""
     if event.event == "quote_received":
+        how = {"FORWARDED": "forwarded by", "ENTERED": "added by"}.get(details.get("source", ""))
         detail = details.get("supplier_id", "")
+        if how and details.get("added_by"):
+            detail += f" · {how} {details['added_by']}"
     elif event.event == "supplier_selected":
         detail = details.get("supplier_id", "")
     elif event.event.startswith("follow_up"):

@@ -273,3 +273,18 @@ currency only), `attach_history` (baseline per RFQ item on `Comparison.history`,
 `procure memory stats|demo|backfill|import|search`; eval `scripts/run_memory_eval.py`.
 Concurrency: `CaseStore.lock` is reentrant per thread; the RFQ agent and request-changes merge
 their notes into the latest case; the API refuses human decisions while a job works on the case.
+
+## V1-01: supplier replies outside the flow
+Quotes that did not reach a reply address go through the same path as emailed ones
+(`workflow/quotes._receive_locked`: extraction → flags → comparison), marked with
+`Quote.source` (EMAIL / FORWARDED / ENTERED) and `Quote.added_by`.
+- Forwarded: `mail/inbound._forwarded_quote` runs first for messages to the buyer address. Only
+  senders in `email.buyer_addresses` are trusted; the RFQ ID gives the case and
+  `mail/forwarded.forwarded_sender` (Gmail EN/ES, Outlook, Apple Mail blocks) gives the original
+  sender, matched to an invited supplier (test inboxes compared exactly, real addresses without
+  +tags). No match → `rejected` with the reason; no RFQ ID → the request path as before.
+- Entered: `POST /api/cases/{id}/quotes` (supplier, text and/or file) → `add_buyer_quote`.
+- Accepted until a supplier is chosen. On a closed reception (COMPARISON_READY /
+  QUOTES_INSUFFICIENT) it stays closed: `quote_status(closed=True)` + `_finalize_comparison`
+  redo the FINAL comparison and reports. Supplier emails still cannot reopen a closed reception.
+
