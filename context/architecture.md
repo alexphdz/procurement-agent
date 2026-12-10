@@ -335,3 +335,16 @@ failures are retried by the serve loop (max 3 tries). Simulated mode writes to
 `notifications/outbox/`, Mailgun mode sends from `pa-notify@<domain>`.
 `procure notify test|list`.
 
+
+## UI-01: design system in code (official UI)
+`frontend/` (React 19 + TypeScript + Vite; `npm install`, `npm run dev|build|test|typecheck`).
+`src/design-system/quomp/` holds verbatim copies of the QUOMP design system (tokens.css/json,
+bundle.css with the `q-` Instrument and `qx-` App classes, fonts, logos, Lucide icons; origin and
+checksums in `SOURCE.md`; never edited here). `app.css` adds only what a live app needs (viewport
+shell, fixed overlay layers, focus rings). `components/` are typed React components that map
+product states to the design system's grammar (StepStatus → segment classes, Situation, AgentField
+patterns…), so screens never write `q-`/`qx-` classes. `format.ts` = the data formats of
+`docs/ui-functional-spec.md` §17. `src/catalog/` renders every component in each state
+(`#/design-system`). Icons: `npm run icons` regenerates `icons.generated.ts` from the SVG files.
+FastAPI serves `frontend/dist` at `/ui` when it is built (`web/api.mount_official_ui`); `/app`
+stays until the screens are migrated.

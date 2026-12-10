@@ -34,6 +34,7 @@ from procurement_agent.workflow.jobs import Job, JobTracker, busy_cases
 from procurement_agent.workflow.quotes import CLOSED, RECEIVING
 
 STATIC = Path(__file__).parent / "static"
+UI_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 UPLOAD_TYPES = {".txt", ".eml", ".pdf", ".xlsx", ".json"}
 QUOTABLE = RECEIVING + CLOSED  # the buyer may add a quote until a supplier is chosen (V1-01)
 TOOL_WORDS = {
@@ -849,6 +850,14 @@ def install(
         return FileResponse(STATIC / "index.html")
 
     app.mount("/app/static", StaticFiles(directory=STATIC), name="static")
+    mount_official_ui(app, UI_DIST)
+
+
+def mount_official_ui(app: FastAPI, dist: Path) -> None:
+    """The official UI (frontend/, React) once built with `npm run build`, at /ui. Until its
+    screens replace /app, both are served; without a build, /ui simply does not exist."""
+    if (dist / "index.html").is_file():
+        app.mount("/ui", StaticFiles(directory=dist, html=True), name="ui")
 
 
 async def _document(store: CaseStore, text: str, file: UploadFile | None):

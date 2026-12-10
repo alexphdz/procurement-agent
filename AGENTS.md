@@ -21,8 +21,9 @@ as part of closing it, not as a separate step.
 
 ## Commands
 - Install: `uv sync`
-- Build:   n/a (Python)
+- Build:   n/a (Python); official UI: `npm --prefix frontend install && npm --prefix frontend run build` (served at `/ui`)
 - Test:    `uv run pytest`   # must pass before any commit
+- UI test: `npm --prefix frontend test` and `npm --prefix frontend run typecheck` (when `frontend/` changed)
 - Lint:    `uv run ruff check .`
 - CLI:     `uv run procure --help` (step-by-step walkthrough in `demo/README.md`)
 - Sandbox: `uv run streamlit run sandbox/app.py` (visual step-by-step UI, see `sandbox/SPEC.md`)
@@ -36,6 +37,7 @@ as part of closing it, not as a separate step.
   - `foundation/`     agent tools and eval set
 - `specs/`    one spec per feature (ephemeral context)
 - `src/procurement_agent/` code (`models/` = Pydantic contracts)
+- `frontend/` official buyer UI (React + TS); `src/design-system/` = QUOMP design system in code
 - `data/`     simulated data (suppliers)
 - `scripts/`  eval scripts
 - `sandbox/`  local test UI (Streamlit); no business logic

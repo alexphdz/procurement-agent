@@ -216,3 +216,24 @@ def test_deadline_words():
     assert views.deadline_text(date(2026, 12, 9), TODAY) == "closes in 5 days"
     assert views.deadline_text(TODAY, TODAY) == "closes today"
     assert views.deadline_text(date(2026, 12, 1), TODAY) == "deadline passed"
+
+
+def test_the_official_ui_is_served_at_ui_once_built(tmp_path):
+    """UI-01: frontend/dist (React) at /ui next to the current /app; nothing without a build."""
+    from fastapi import FastAPI
+
+    from procurement_agent.web.api import mount_official_ui
+
+    missing = FastAPI()
+    mount_official_ui(missing, tmp_path / "no-build")
+    assert TestClient(missing).get("/ui/").status_code == 404
+
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><title>QUOMP</title>", encoding="utf-8")
+    (dist / "assets" / "app.css").write_text("body{}", encoding="utf-8")
+    built = FastAPI()
+    mount_official_ui(built, dist)
+    client = TestClient(built)
+    assert "QUOMP" in client.get("/ui/").text
+    assert client.get("/ui/assets/app.css").status_code == 200

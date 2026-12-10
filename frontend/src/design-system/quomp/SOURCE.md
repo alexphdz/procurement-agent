@@ -1,0 +1,19 @@
+# Source of these files
+
+Verbatim copies of the QUOMP design system. **Do not edit them here.** Change the design system
+first, then replace the files. App-specific additions live in `../app.css`.
+
+| File | From | Version / checksum |
+|---|---|---|
+| `tokens.css`, `tokens.json` | https://claude.ai/artifact/9gv6fvpZEj8j959hTs9snw `project/tokens.*` | version 1796925188-9e0f · tokens.css sha256 `6cdf089b…c27` |
+| `bundle.css` | same artifact, `project/components/bundle.css` (Instrument `q-` + App layer `qx-`) | bundle.css sha256 `ba61448c…9b8` |
+| `fonts/*.woff2` | same artifact, `project/fonts/` (Geist, Instrument Serif, IBM Plex Mono — SIL OFL 1.1) | |
+| `logos/*.svg` | same artifact, asset group Logos | |
+| `icons/*.svg` | `lucide-static@1.89.0` (ISC licence, © Lucide Icons and Contributors): the 52 curated icons of the asset group Icons + 14 used by the prototypes | |
+| `README.md`, `guidelines/*.md` | same artifact, `project/README.md` and `project/components/*/README.md` | |
+
+The prototypes that use these classes: https://claude.ai/artifact/TRA7KGJSj4oWxRg3y24grf (frames
+tagged as in `docs/ui-functional-spec.md`, Annex A).
+
+To re-sync: download the files again, replace them, update the checksums above, run
+`npm run icons` and `npm test`, and check the catalog (`#/design-system`).

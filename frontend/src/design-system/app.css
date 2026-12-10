@@ -1,0 +1,36 @@
+/* App additions on top of the QUOMP design system (quomp/bundle.css). Only what a live, fluid
+   application needs and the design system leaves to the consumer: a viewport-sized shell, fixed
+   overlay layers and screen-reader text. Every value is a token. */
+
+html, body { margin: 0; background: var(--surface); }
+body { font-family: var(--font-sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+/* The shell fills the viewport; qx-rail and qx-body are positioned inside it (bundle.css). */
+.qx-app { position: fixed; inset: 0; overflow: hidden; }
+.qx-app .qx-body { overflow: hidden; }
+.qx-scroll { flex: 1; min-height: 0; overflow: auto; }
+
+/* Floating layers: fixed to the viewport in the app, above everything else. */
+.qx-layer { position: fixed; inset: 0; z-index: 40; }
+.qx-layer.qx { background: transparent; } /* the screen stays visible under the shade */
+.qx-layer > .qx-shade { position: absolute; inset: 0; }
+.qx-layer > .qx-modal { left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); }
+.qx-layer > .qx-drawer { max-width: 100vw; }
+.qx-toaststack { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.qx-toaststack .qx-toast { pointer-events: auto; }
+.qx-toast button { border: 0; background: none; padding: 0 0 0 6px; color: var(--muted); cursor: pointer; font: inherit; }
+.qx-menu { z-index: 50; }
+
+/* A visible focus ring on every interactive element the bundle does not cover. */
+.qx a:focus-visible, .qx button:focus-visible, .qx [tabindex]:focus-visible,
+.qx-prow:focus-visible, .qx-orow:focus-visible, .qx-item:focus-visible, .qx-file:focus-visible,
+.qx-menu a:focus-visible, .qx-menu button:focus-visible, .qx-iconbtn:focus-visible, .qx-drop:focus-within {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+
+.qx-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.qx-drop { cursor: pointer; }
+.qx-drop input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+/* A reading never breaks across lines ("3 of 4", "48,720.00 MXN"). */
+.q-read__v, .qx-amt, .qx-big, .qx-fig { white-space: nowrap; }
