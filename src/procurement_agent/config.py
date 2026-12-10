@@ -109,7 +109,32 @@ def load_buyer_config(path: Path = DEFAULT_BUYER_CONFIG_PATH) -> BuyerConfig:
 
     load_dotenv()
     data = json.loads(path.read_text(encoding="utf-8"))
+    if path == DEFAULT_BUYER_CONFIG_PATH:
+        data = _company_settings(data)
     mode = os.environ.get("PROCURE_EMAIL_MODE", "").strip()
     if mode:
         data.setdefault("email", {})["mode"] = mode
     return BuyerConfig.model_validate(data)
+
+
+def _company_settings(data: dict) -> dict:
+    """The current company's settings (V1-04): its saved settings (else the file's), its name,
+    its inbound mailbox, and its members' emails as trusted buyer addresses."""
+    from procurement_agent.accounts import open_accounts
+    from procurement_agent.tenancy import current_organization
+
+    accounts = open_accounts()
+    org = accounts.organization(current_organization())
+    if org is None:
+        return data
+    custom = bool(org.settings)
+    data = json.loads(json.dumps(org.settings or data))
+    email = data.setdefault("email", {})
+    data["company_name"] = org.name
+    if not custom:
+        email["buyer_display_name"] = org.name
+    if org.mailbox:
+        email["buyer_mailbox"] = org.mailbox
+    members = [m.email for m in accounts.members(org.id) if m.active]
+    email["buyer_addresses"] = sorted({*email.get("buyer_addresses", []), *members})
+    return data

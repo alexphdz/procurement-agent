@@ -38,9 +38,11 @@ organizations = Table(
     Column("name", String(200), nullable=False),
     Column("settings", Json, nullable=False, server_default="{}"),
     Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
+    Column("mailbox", String(64), unique=True),  # V1-04: its inbound address, e.g. pa-acme
+    Column("active", Boolean, nullable=False, server_default="true"),
 )
 
-users = Table(  # structure only: login comes with the AWS phase
+users = Table(  # one row per company member (V1-04)
     "users",
     metadata,
     Column("id", BigInteger, primary_key=True, autoincrement=True),
@@ -194,4 +196,23 @@ price_history = Table(  # Phase 20: purchase memory
     Column("embedding", Vector(1024), nullable=False),
     Column("embedding_model", String(100), nullable=False),
     UniqueConstraint("organization_id", "source_ref"),
+)
+
+login_links = Table(  # V1-04: single-use sign-in links (only the token hash is stored)
+    "login_links",
+    metadata,
+    Column("token_hash", String(64), primary_key=True),
+    Column("email", String(320), nullable=False, index=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("used_at", DateTime(timezone=True)),
+)
+
+sessions = Table(  # V1-04: signed-in browsers (only the token hash is stored)
+    "sessions",
+    metadata,
+    Column("token_hash", String(64), primary_key=True),
+    Column("user_id", BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+    Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
 )

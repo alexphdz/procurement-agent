@@ -44,7 +44,7 @@ How each part works: `context/architecture.md` (one section per phase) and `spec
    - **Close reception now** button (compare what arrived without waiting for the rest).
    - Clear notice when "+ New request" is recognized as a duplicate/correction of an existing case.
    - "Valid 30 days" → a date counted from the reply date.
-4. **Companies, users and login**: everything belongs to a company (an individual is a company of
+4. ✅ 2026-12-09 **Companies, users and login**: everything belongs to a company (an individual is a company of
    one); users join through memberships with 2 roles (admin, buyer); login by magic link (email,
    no passwords), 30-day session cookie, log out; admin invites teammates; companies created by
    invitation only (CLI); each company has its own inbound address and its own settings in the

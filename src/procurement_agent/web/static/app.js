@@ -36,6 +36,7 @@ function ago(iso) {
 async function api(path, options = {}) {
   const response = await fetch(path, options);
   const body = await response.json().catch(() => ({}));
+  if (response.status === 401 && !path.startsWith("/api/auth/request-link")) signedOut();
   if (!response.ok) throw new Error(body.detail || `Error ${response.status}`);
   return body;
 }
@@ -72,6 +73,8 @@ function setHeader(board) {
 // --- Routing and polling ------------------------------------------------------------------
 
 function route() {
+  if (location.hash.startsWith("#/login")) return { page: "login" };
+  if (location.hash.startsWith("#/team")) return { page: "team" };
   if (location.hash.startsWith("#/suppliers")) return { page: "suppliers" };
   if (location.hash.startsWith("#/history")) return { page: "history" };
   const match = location.hash.match(/^#\/cases\/(.+)$/);
@@ -82,9 +85,14 @@ async function refresh() {
   const r = route();
   if (chatOpen()) refreshChat();
   document.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("on",
-    a.getAttribute("href") === (r.page === "suppliers" ? "#/suppliers" : r.page === "history" ? "#/history" : "#/")));
+    a.getAttribute("href") === ({ suppliers: "#/suppliers", history: "#/history", team: "#/team" }[r.page] || "#/")));
+  if (r.page === "login") { if (!me) renderLogin(); else location.hash = "#/"; return; }
+  if (!me) return;
   try {
-    if (r.page === "history") {
+    if (r.page === "team") {
+      if (!view.querySelector(".team-page")) await renderTeam();
+      setHeader(await api("/api/board"));
+    } else if (r.page === "history") {
       if (!view.querySelector(".history-page")) await renderHistory();
       setHeader(await api("/api/board"));
     } else if (r.page === "suppliers") {
@@ -115,6 +123,117 @@ function start() {
   timer = setInterval(refresh, POLL_MS);
 }
 window.addEventListener("hashchange", () => { window.scrollTo(0, 0); start(); });
+
+// --- Sign-in, user menu and team (V1-04) -----------------------------------------------------
+
+let me = null;  // the signed-in member ({auth:false} when the app runs without sign-in)
+
+async function boot() {
+  try {
+    me = await api("/api/auth/me");
+  } catch {
+    return;  // 401: signedOut() already shows the sign-in page
+  }
+  document.body.classList.remove("signed-out");
+  renderUserMenu();
+  if (route().page === "login") location.hash = "#/";
+  start();
+}
+
+function signedOut() {
+  me = null;
+  clearInterval(timer);
+  document.body.classList.add("signed-out");
+  if (typeof setChat === "function") setChat(false);
+  renderLogin();
+}
+
+function renderLogin() {
+  const expired = location.hash.includes("expired=1");
+  view.innerHTML = `<div class="login-page"><div class="panel login-card">
+    <h1>Sign in</h1>
+    <p class="muted">Type your work email. We send you a link to sign in; no password needed.</p>
+    ${expired ? '<p class="error">That link expired or was already used. Ask for a new one.</p>' : ""}
+    <form id="login-form" class="login-form">
+      <label for="login-email" class="small muted">Email</label>
+      <input type="email" id="login-email" required autocomplete="email" placeholder="you@company.com">
+      <button class="btn primary" type="submit">Send me a link</button>
+    </form>
+    <p id="login-sent" class="ok-note" hidden></p></div></div>`;
+  document.getElementById("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.target.querySelector("button");
+    button.disabled = true;
+    try {
+      const answer = await post("/api/auth/request-link", { email: document.getElementById("login-email").value });
+      const sent = document.getElementById("login-sent");
+      sent.textContent = `${answer.status} Check your inbox; the link works once and expires in 15 minutes.`;
+      sent.hidden = false;
+    } catch (err) { toast(err.message, true); }
+    button.disabled = false;
+  });
+}
+
+function renderUserMenu() {
+  const holder = document.getElementById("user-menu");
+  if (!me || !me.auth) { holder.hidden = true; return; }
+  holder.hidden = false;
+  const others = (me.companies || []).filter((c) => c.id !== me.organization_id);
+  holder.innerHTML = `<button class="btn" id="user-button" aria-haspopup="true">${esc(me.name)} · ${esc(me.company)} ▾</button>
+    <div class="menu" id="user-dropdown" hidden>
+      <div class="small muted">${esc(me.email)} · ${esc(me.role)}</div>
+      ${others.map((c) => `<button class="menu-item" data-switch="${esc(c.id)}">Switch to ${esc(c.name)}</button>`).join("")}
+      <a class="menu-item" href="#/team">Team</a>
+      <button class="menu-item" id="logout">Log out</button>
+    </div>`;
+  const dropdown = document.getElementById("user-dropdown");
+  document.getElementById("user-button").addEventListener("click", (e) => { e.stopPropagation(); dropdown.hidden = !dropdown.hidden; });
+  document.addEventListener("click", () => { dropdown.hidden = true; });
+  holder.querySelectorAll("[data-switch]").forEach((b) => b.addEventListener("click", async () => {
+    try { await post("/api/auth/switch", { organization_id: b.dataset.switch }); location.hash = "#/"; location.reload(); }
+    catch (err) { toast(err.message, true); }
+  }));
+  document.getElementById("logout").addEventListener("click", async () => {
+    try { await post("/api/auth/logout", {}); } catch { /* signed out anyway */ }
+    location.hash = "#/login";
+    signedOut();
+  });
+}
+
+async function renderTeam() {
+  let team;
+  try { team = await api("/api/team"); } catch (err) { view.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+  const row = (m) => `<tr${m.active ? "" : ' class="muted"'}>
+    <td>${esc(m.name)}${m.id === team.me ? ' <span class="muted small">(you)</span>' : ""}</td><td>${esc(m.email)}</td>
+    <td>${team.is_admin ? `<select data-role="${esc(m.id)}"><option value="buyer" ${m.role === "buyer" ? "selected" : ""}>buyer</option><option value="admin" ${m.role === "admin" ? "selected" : ""}>admin</option></select>` : esc(m.role)}</td>
+    <td>${m.active ? "active" : "inactive"}</td>
+    <td>${team.is_admin ? `<button class="btn small-btn" data-active="${esc(m.id)}" data-value="${m.active ? "false" : "true"}">${m.active ? "Deactivate" : "Activate"}</button>` : ""}</td></tr>`;
+  view.innerHTML = `<div class="team-page"><h1>Team · ${esc(me.company)}</h1>
+    <p class="muted">Everyone here sees the same cases, suppliers and history of ${esc(me.company)}. Admins can invite people and change roles.</p>
+    <div class="panel"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr>${team.members.map(row).join("")}</table></div>
+    ${team.is_admin ? `<div class="panel"><h2>Invite someone</h2>
+      <p class="muted small">They get an email with a sign-in link.</p>
+      <div class="grid-form"><input type="text" id="inv-name" placeholder="Name"><input type="email" id="inv-email" placeholder="Email">
+      <select id="inv-role"><option value="buyer">buyer</option><option value="admin">admin</option></select></div>
+      <p class="error" id="team-error" hidden></p>
+      <div class="row end"><button class="btn primary" id="inv-send">Send invitation</button></div></div>` : ""}</div>`;
+  const fail = (message) => { const el = document.getElementById("team-error"); if (el) { el.textContent = message; el.hidden = false; } else toast(message, true); };
+  const change = async (id, body) => {
+    try { await post(`/api/team/${encodeURIComponent(id)}`, body); toast("Saved"); }
+    catch (err) { fail(err.message); }
+    await renderTeam();
+  };
+  view.querySelectorAll("[data-role]").forEach((s) => s.addEventListener("change", () => change(s.dataset.role, { role: s.value })));
+  view.querySelectorAll("[data-active]").forEach((b) => b.addEventListener("click", () => change(b.dataset.active, { active: b.dataset.value === "true" })));
+  document.getElementById("inv-send")?.addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try {
+      await post("/api/team/invite", { name: document.getElementById("inv-name").value, email: document.getElementById("inv-email").value, role: document.getElementById("inv-role").value });
+      toast("Invitation sent");
+      await renderTeam();
+    } catch (err) { fail(err.message); e.target.disabled = false; }
+  });
+}
 
 // --- Board --------------------------------------------------------------------------------
 
@@ -1117,4 +1236,4 @@ document.getElementById("chat-input").addEventListener("keydown", (e) => {
 });
 if (store.get("chat-open") === "1") setChat(true);
 
-start();
+boot();

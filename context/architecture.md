@@ -306,3 +306,22 @@ from the forwarded message. The case page shows "Forwarded by …".
 - Job results: `JobTracker.finish/status` (`runtime/jobs/results/`), `GET /api/jobs/{id}`; the UI
   follows a new request's job and says whether a case was created or it was a follow-up.
 
+## V1-04: companies, members and sign-in
+- `tenancy.py`: the current company (and member) is a context variable set per web request
+  (session cookie, `web/auth_api.SessionMiddleware`), per inbound email (its mailbox,
+  `server.company_for_mailbox`) and per background job (`tenancy.bound`). `open_store()` and
+  `load_buyer_config()` read it, so the rest of the code is unchanged.
+- Files per company: `store_for(base, org)` → the first company keeps `runtime/`, others
+  `runtime/orgs/<id>/`. Rows in PostgreSQL carry `organization_id` (since Phase 18).
+- Settings per company: `organizations.settings` (buyer.json shape) or the file; the company's
+  name, mailbox and member emails (trusted forwarders, V1-01) are overlaid by `config._company_settings`.
+- `accounts.py` (models, `FileAccounts`) and `db/accounts.py` (`PgAccounts`, migration 0004:
+  `organizations.mailbox/active`, `login_links`, `sessions`): tokens stored only as SHA-256.
+- `auth.py`: link requests (same answer for unknown emails, 5 per hour), single-use 15-minute
+  links, 30-day sessions, switch company, invitations, roles (at least one active admin).
+- Web: `/api/auth/*` (request-link, me, logout, switch), `/auth/verify` (sets the HttpOnly
+  cookie), `/api/team*` (admins). UI: sign-in page, user menu, Team page.
+- Decisions are signed with the member's name. Deadlines run for every company.
+- `create_app(auth=None)`: on for the real app, off when a test injects its store;
+  `procure org` CLI creates companies, settings, members and sign-in links.
+

@@ -16,8 +16,10 @@ def database_url() -> str | None:
 
 
 def organization_id() -> str:
-    """The company this installation works for (several companies come with login)."""
-    return os.environ.get("PROCURE_ORGANIZATION", DEFAULT_ORGANIZATION)
+    """The company of the current request/job (V1-04), else PROCURE_ORGANIZATION, else default."""
+    from procurement_agent.tenancy import current_organization
+
+    return current_organization()
 
 
 @cache

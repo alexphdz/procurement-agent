@@ -25,6 +25,7 @@ from procurement_agent.models import InboundDocument, NextAction
 from procurement_agent.models.rfq import Case, ToolCall
 from procurement_agent.rules.follow_ups import BEFORE_RFQ_SENT
 from procurement_agent.store import CaseStore
+from procurement_agent.tenancy import bound, current_member
 from procurement_agent.tools.rfq import RfqError
 from procurement_agent.tools.suppliers import load_suppliers
 from procurement_agent.web import views
@@ -87,6 +88,10 @@ def install(
     api = APIRouter(prefix="/api")
 
     def buyer(config: BuyerConfig) -> str:
+        """Who takes a decision: the signed-in member (V1-04), else the configured buyer."""
+        member = current_member()
+        if member is not None:
+            return member.name
         return config.email.buyer_display_name.split(" — ")[0].strip()
 
     def idle(store: CaseStore, case_id: str) -> None:
@@ -210,7 +215,7 @@ def install(
         source = file.filename if file is not None and file.filename else "pasted text"
         tracker = JobTracker(store)
         job = Job(label=f"Reading {source}")
-        background.add_task(_run_request, tracker, job, read, source)
+        background.add_task(bound(_run_request), tracker, job, read, source)
         tracker.write(job)  # visible on the board right away
         return {"job_id": job.id}
 
@@ -795,7 +800,7 @@ def install(
             finally:
                 chat.set_thinking(False)
 
-        background.add_task(answer)
+        background.add_task(bound(answer))
         return {"status": "thinking"}
 
     @api.post("/chat/proposals/{proposal_id}/confirm")
@@ -898,7 +903,7 @@ def _background(
         with _resume(tracker, job):
             work(job, tracker)
 
-    background.add_task(run)
+    background.add_task(bound(run))
 
 
 class _resume:

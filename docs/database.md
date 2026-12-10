@@ -51,3 +51,28 @@ uv run procure memory import history.xlsx  # real purchases: Date, Description, 
 uv run procure memory backfill             # prices from the cases already in the system
 uv run procure memory search "guantes de nitrilo" --unit box --currency MXN
 ```
+
+## Companies and sign-in (V1-04)
+Every company has its own cases, suppliers, history, chat and files; people sign in with a link
+sent to their email (no passwords). Companies are created from the CLI only:
+
+```bash
+uv run procure db migrate                                   # once: adds the accounts tables
+uv run procure org create default --name "Demo Manufacturing Group" --mailbox pa-alexis \
+    --admin-email alexphyt@gmail.com --admin-name Alexis    # names the existing data's company
+uv run procure org create acme --name "Acme SA" --mailbox pa-acme \
+    --admin-email ana@acme.com --admin-name Ana             # a new company
+uv run procure org settings acme --file acme-buyer.json     # its settings (buyer.json shape)
+uv run procure org add-member acme --email luis@acme.com --member-name Luis --role buyer
+uv run procure org list
+uv run procure org link --email ana@acme.com                # prints a sign-in link (no email)
+```
+
+- In simulated email mode the sign-in link is also written to `runtime/accounts/outbox/` and the
+  server log; in Mailgun mode it is emailed from `pa-login@<domain>`.
+- Each company's inbound address is its mailbox (`pa-acme@quoly.app`); emails are routed by it.
+- Admins invite teammates and change roles from the Team page (user menu → Team).
+- `PROCURE_AUTH=off` runs the app as the first company without sign-in (local demo only).
+- A company without its own settings uses `config/buyer.json` with its own name; set real
+  settings (sites, allowed requesters, test recipients) before giving it to a buyer.
+

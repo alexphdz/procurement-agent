@@ -296,12 +296,25 @@ class CaseStore:
 def open_store(root: Path | str | None = None) -> CaseStore:
     """The store the app uses: PostgreSQL when DATABASE_URL is set, otherwise JSON files.
     Files (reports, outbox, uploads) live under `root` in both cases."""
-    from procurement_agent.db.engine import database_url, organization_id
+    from procurement_agent.db.engine import organization_id
 
-    root = Path(root or os.environ.get("PROCURE_RUNTIME_DIR") or DEFAULT_RUNTIME_DIR)
+    return store_for(base_runtime_dir(root), organization_id())
+
+
+def base_runtime_dir(root: Path | str | None = None) -> Path:
+    return Path(root or os.environ.get("PROCURE_RUNTIME_DIR") or DEFAULT_RUNTIME_DIR)
+
+
+def store_for(base: Path | str, organization: str) -> CaseStore:
+    """The store of one company: its rows in PostgreSQL (or its JSON files) and its own folder
+    for files (V1-04). `base` is the runtime folder of the installation."""
+    from procurement_agent.db.engine import database_url
+    from procurement_agent.tenancy import organization_root
+
+    root = organization_root(Path(base), organization)
     url = database_url()
     if url:
         from procurement_agent.db.store import PgCaseStore
 
-        return PgCaseStore(root, url, organization=organization_id())
+        return PgCaseStore(root, url, organization=organization)
     return CaseStore(root)

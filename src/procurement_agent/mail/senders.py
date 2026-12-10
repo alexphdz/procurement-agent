@@ -37,7 +37,7 @@ class OutgoingEmail(BaseModel):
     reply_to: str | None = None
     subject: str
     text: str
-    kind: Literal["rfq", "po", "questions"]
+    kind: Literal["rfq", "po", "questions", "login"]
     case_id: str
     supplier_id: str
     attachments: list[Path] = Field(default_factory=list)  # files sent with the email

@@ -581,6 +581,73 @@ def cmd_db(args: argparse.Namespace) -> None:
     print(f"  AI calls       {len(store.usage_log().read())}")
 
 
+def cmd_org(args: argparse.Namespace) -> None:
+    """Companies and members (V1-04). Companies are created here only (no public sign-up)."""
+    import json
+    from datetime import UTC, datetime
+
+    from procurement_agent import auth
+    from procurement_agent.accounts import AccountError, Member, Role, open_accounts
+    from procurement_agent.config import BuyerConfig
+
+    accounts = open_accounts()
+    try:
+        if args.action == "list":
+            for org in accounts.organizations():
+                members = accounts.members(org.id)
+                print(f"{org.id:<16} {org.name}  mailbox={org.mailbox or '-'}  "
+                      f"settings={'own' if org.settings else 'default file'}")  # fmt: skip
+                for m in members:
+                    print(f"    {m.id:>4} {m.email:<36} {m.name:<20} {m.role}"
+                          f"{'' if m.active else '  (inactive)'}")  # fmt: skip
+            return
+        if args.action == "create":
+            if not (args.org and args.name and args.admin_email and args.admin_name):
+                raise SystemExit("create needs: ORG --name --admin-email --admin-name [--mailbox]")
+            org, admin = auth.create_organization(
+                accounts, args.org, args.name, args.mailbox, args.admin_email, args.admin_name
+            )
+            print(
+                f"Company {org.id} ({org.name}), mailbox {org.mailbox or '-'}; admin {admin.email}"
+            )
+            return
+        if args.action == "settings":
+            org = accounts.organization(args.org or "")
+            if org is None or not args.file:
+                raise SystemExit(
+                    "settings needs: ORG --file path/to/buyer.json (company must exist)"
+                )
+            data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+            BuyerConfig.model_validate(data)  # refuse invalid settings before saving
+            accounts.save_organization(org.model_copy(update={"settings": data}))
+            print(f"Settings of {org.id} saved from {args.file}")
+            return
+        if args.action == "add-member":
+            if not (args.org and args.email and args.member_name):
+                raise SystemExit("add-member needs: ORG --email --member-name [--role buyer|admin]")
+            member = accounts.save_member(
+                Member(
+                    id="",
+                    organization_id=args.org,
+                    email=args.email,
+                    name=args.member_name,
+                    role=Role(args.role),
+                )  # fmt: skip
+            )
+            print(f"Member {member.email} ({member.role}) added to {args.org}")
+            return
+        if args.action == "link":
+            if not args.email:
+                raise SystemExit("link needs: --email")
+            links = []
+            auth.request_login_link(
+                args.email, accounts, datetime.now(UTC), lambda e, link, c: links.append(link)
+            )
+            print(links[0] if links else "No active member with that email (or hourly limit)")
+    except AccountError as error:
+        raise SystemExit(str(error)) from error
+
+
 def cmd_invite(args: argparse.Namespace) -> None:
     """Invite more suppliers to a sent RFQ (the command is the buyer's approval)."""
     from datetime import date
@@ -750,6 +817,21 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("db", help="Database: migrate | import-runtime | status")
     p.add_argument("action", choices=["migrate", "import-runtime", "status"])
     p.set_defaults(func=cmd_db)
+
+    p = sub.add_parser(
+        "org", help="Companies and members: list | create | settings | add-member | link"
+    )
+    p.add_argument("action", choices=["list", "create", "settings", "add-member", "link"])
+    p.add_argument("org", nargs="?", help="Company id, e.g. acme")
+    p.add_argument("--name", help="Company name")
+    p.add_argument("--mailbox", help="Inbound mailbox, e.g. pa-acme")
+    p.add_argument("--admin-email")
+    p.add_argument("--admin-name")
+    p.add_argument("--file", help="Settings JSON (same shape as config/buyer.json)")
+    p.add_argument("--email", help="Member email (add-member, link)")
+    p.add_argument("--member-name")
+    p.add_argument("--role", choices=["buyer", "admin"], default="buyer")
+    p.set_defaults(func=cmd_org)
 
     p = sub.add_parser("request-changes", help="Ask for changes on the RFQ or PO draft")
     p.add_argument("case_id")

@@ -1,7 +1,15 @@
 """Shared test setup: model settings come from the environment, so tests set them explicitly.
 No test calls the real API (every LLM in tests is a fake)."""
 
+import os
+import tempfile
+
 import pytest
+
+# Also during collection (modules that read the config at import): never the real database or
+# the real runtime/ folder, whatever the local .env says.
+os.environ["DATABASE_URL"] = ""
+os.environ["PROCURE_RUNTIME_DIR"] = tempfile.mkdtemp(prefix="procure-tests-")
 
 
 @pytest.fixture(autouse=True)
