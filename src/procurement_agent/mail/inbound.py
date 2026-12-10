@@ -269,21 +269,29 @@ def is_allowed_requester(address: str, settings) -> bool:
 
 
 def document_from_payload(payload: WebhookPayload) -> InboundDocument:
-    """The email as a purchase request document: headers, body and text attachments."""
+    """The email as a purchase request document: headers, body and text attachments.
+    A forwarded request belongs to its original sender; the forwarder is kept apart (V1-02)."""
+    from procurement_agent.mail.forwarded import forwarded_sender
+
+    original = forwarded_sender(payload.body, payload.subject)
     headers = {
-        "from": payload.from_email,
+        "from": original or payload.from_email,
         "to": payload.recipient or payload.to,
         "subject": payload.subject,
         "date": payload.received_at.isoformat(),
     }
+    if original and base_address(original) != base_address(payload.from_email):
+        headers["forwarded_by"] = payload.from_email
     if payload.message_id:
         headers["message_id"] = payload.message_id
     if payload.attachments:
         headers["attachments"] = ", ".join(
             f"{a.name} ({a.note})" if a.note else a.name for a in payload.attachments
         )
-    shown = ("from", "to", "subject", "date")
-    text = "\n".join(f"{k.title()}: {v}" for k, v in headers.items() if k in shown)
+    shown = ("from", "forwarded_by", "to", "subject", "date")
+    text = "\n".join(
+        f"{k.replace('_', ' ').title()}: {v}" for k, v in headers.items() if k in shown
+    )
     text += f"\n\n{payload.body}"
     for attachment in payload.attachments:
         if attachment.text:

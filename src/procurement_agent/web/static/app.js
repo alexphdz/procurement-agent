@@ -514,7 +514,8 @@ function sections(detail) {
       <dt>Requisition</dt><dd>${esc(r.requisition_approval)}</dd>
       <dt>Agent decided</dt><dd><b>${esc(c.decision.action)}</b> ${esc((c.decision.reasons || []).join("; "))}</dd>
       ${r.contract_reference ? `<dt>Contract</dt><dd>${esc(r.contract_reference)}</dd>` : ""}
-      <dt>Source</dt><dd>${esc(c.inbound?.file_name || r.source_format)}</dd></dl>
+      <dt>Source</dt><dd>${esc(c.inbound?.file_name || r.source_format)}</dd>
+      ${c.inbound?.metadata?.from ? `<dt>Requester email</dt><dd>${esc(c.inbound.metadata.from)}${c.inbound.metadata.forwarded_by ? ` <span class="badge demo">Forwarded by ${esc(c.inbound.metadata.forwarded_by)}</span>` : ""}</dd>` : ""}</dl>
     <table><tr><th>Item</th><th class="num">Qty</th><th>Unit</th></tr>
       ${r.items.map((it) => `<tr><td>${esc(it.description)}${it.specifications ? `<div class="muted small">${esc(it.specifications)}</div>` : ""}</td><td class="num">${esc(it.quantity ?? "?")}</td><td>${esc(it.unit)}</td></tr>`).join("")}</table>
     ${(r.spec_gaps || []).length ? `<p><b>Missing in the specification:</b> ${r.spec_gaps.map((g) => esc(typeof g === "string" ? g : JSON.stringify(g))).join("; ")}</p>` : ""}

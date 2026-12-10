@@ -288,3 +288,10 @@ Quotes that did not reach a reply address go through the same path as emailed on
   QUOTES_INSUFFICIENT) it stays closed: `quote_status(closed=True)` + `_finalize_comparison`
   redo the FINAL comparison and reports. Supplier emails still cannot reopen a closed reception.
 
+## V1-02: forwarded purchase requests
+`mail/inbound.document_from_payload` uses `mail/forwarded.forwarded_sender`: for a forwarded
+email the document's `From` (and `case.inbound.metadata["from"]`) is the original sender and
+`forwarded_by` the forwarder, so questions to the requester go to the original sender. Who may
+forward is unchanged (allowed requesters); the extraction prompt (rule 14) takes the requester
+from the forwarded message. The case page shows "Forwarded by …".
+

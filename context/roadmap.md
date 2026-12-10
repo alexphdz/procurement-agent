@@ -37,7 +37,7 @@ How each part works: `context/architecture.md` (one section per phase) and `spec
 1. ✅ 2026-12-09 **Supplier replies outside the flow**: the buyer forwards a supplier reply to the agent address,
    or uploads the quote PDF / types the price on the case page. Real suppliers often answer to the
    buyer's own mailbox, by WhatsApp or by phone.
-2. **Forwarded requests**: when the buyer forwards a request ("Fwd:"), the original requester and
+2. ✅ 2026-12-09 **Forwarded requests**: when the buyer forwards a request ("Fwd:"), the original requester and
    message are read from the forwarded body, not taken from the buyer.
 3. **Fixes from the 2026-12-09 test**:
    - Supplier declines ("we cannot quote for now") → DECLINED, not an INCOMPLETE quote.
