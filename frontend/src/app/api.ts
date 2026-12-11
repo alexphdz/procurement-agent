@@ -113,13 +113,14 @@ export const post = <T>(path: string, data?: unknown) =>
 
 export const getBoard = () => api<Board>("/api/board");
 export const getMe = () => api<Me>("/api/auth/me");
-export const requestLink = (email: string) => post<{ status: string }>("/api/auth/request-link", { email, ui: true });
+export const requestLink = (email: string) => post<{ status: string }>("/api/auth/request-link", { email });
 export const logout = () => post<{ status: string }>("/api/auth/logout");
 export const switchCompany = (organization_id: string) => post<{ status: string }>("/api/auth/switch", { organization_id });
 export const getJob = (id: string) => api<JobStatus>(`/api/jobs/${encodeURIComponent(id)}`);
 
-export function sendRequest(input: { text: string; file: File | null }) {
+export function sendRequest(input: { text: string; file: File | null; approvedBy?: string }) {
   const data = new FormData();
+  if (input.approvedBy) data.append("approved_by", input.approvedBy);
   if (input.file) data.append("file", input.file);
   else data.append("text", input.text);
   return api<{ job_id: string }>("/api/requests", { method: "POST", body: data });

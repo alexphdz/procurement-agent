@@ -8,6 +8,7 @@ export { Logo } from "./components/Logo";
 export { Button, LinkButton, IconButton, Pill, Tabs, type ButtonVariant, type TabItem } from "./components/actions";
 export { Situation, StateMark, Strip, Pulse, Flag, Notes, type SituationKind, type StateKind, type Note } from "./components/status";
 export { AgentField, AGENT_PATTERNS, type AgentState } from "./components/agent";
+export { AgentOrb, Blink, Dots, LoadLine, Skeleton } from "./components/loading";
 export { ProgressSteps, StepLabels, stepSummary, stepClass, BUYER_STEPS, type Step, type StepStatus } from "./components/progress";
 export {
   Readout, Gauge, TickBar, Seg, PipelineTicks, CompareBars, Big, Amount, Figure, Table, KeyValue, Missing, Id,

@@ -1,6 +1,7 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 import { cx } from "../cx";
 import { Icon, type IconName } from "./Icon";
+import { Dots } from "./loading";
 
 /**
  * go: the approve-and-send action, terracotta, one per view.
@@ -46,13 +47,20 @@ export function Button({
   return (
     <button
       type={type ?? "button"}
-      className={buttonClass(variant, size, className)}
+      className={buttonClass(variant, size, cx(busy && "is-busy", className))}
       style={block ? { width: "100%", ...style } : style}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       {...rest}
     >
-      <Content icon={icon} trailingIcon={trailingIcon}>{children}</Content>
+      {busy ? (
+        <>
+          <Dots />
+          {children}
+        </>
+      ) : (
+        <Content icon={icon} trailingIcon={trailingIcon}>{children}</Content>
+      )}
     </button>
   );
 }

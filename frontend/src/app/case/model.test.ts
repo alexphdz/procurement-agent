@@ -49,6 +49,9 @@ describe("replies and check notes", () => {
 
   test("other checks: the agent's reasons and a follow-up that needs the buyer", () => {
     expect(checkNotes(detail({ case: { decision: { action: "HOLD_FOR_APPROVAL", reasons: ["Pending with Finance."] } } }))).toEqual(["Pending with Finance."]);
+    expect(checkNotes(detail({ case: { decision: { action: "HOLD_FOR_APPROVAL", reasons: ["requisition approval is UNKNOWN"] } } }))).toEqual([
+      "The request does not say who approved this purchase.",
+    ]);
     const follow = { at: "2026-12-10T18:05:00Z", source: "email", kind: "CORRECTION" as const, summary: "Qty 2,000", changes: [], rejected_changes: [], status: "NEEDS_BUYER" as const, detail: "" };
     expect(checkNotes(detail({ case: { follow_ups: [follow] } }))[0]).toMatch(/wrote again after the RFQ was sent/);
   });

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { AgentField, Icon, Pill, ToastProvider } from "../design-system";
+import { ScreenLoading } from "./Loading";
+import { Icon, Pill, ToastProvider } from "../design-system";
 import { Catalog } from "../catalog/Catalog";
 import { CaseScreen } from "./case/CaseScreen";
 import { Assistant } from "./chat/Assistant";
@@ -49,8 +50,8 @@ function Gate() {
 
 function Loading() {
   return (
-    <div className="qx qx-app" style={{ display: "grid", placeItems: "center" }} role="status" aria-label="Loading">
-      <AgentField state="work" size="l" />
+    <div className="qx qx-app" style={{ display: "grid" }}>
+      <ScreenLoading />
     </div>
   );
 }
@@ -103,9 +104,7 @@ function SignedIn({ route }: { route: Exclude<Route, { page: "login" | "design-s
   );
 
   const screen = !board ? (
-    <div style={{ flex: 1, display: "grid", placeItems: "center" }} role="status" aria-label="Loading">
-      <AgentField state="work" size="l" />
-    </div>
+    <ScreenLoading />
   ) : route.page === "cases" ? (
     <AllCases board={board} stage={route.stage} justChanged={justChanged} />
   ) : (

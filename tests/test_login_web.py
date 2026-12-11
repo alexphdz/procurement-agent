@@ -34,7 +34,7 @@ def _sign_in(client, root, email):
     mail = sorted((root / "accounts" / "outbox").glob(f"*_{email}.txt"))[-1].read_text()
     link = next(line for line in mail.splitlines() if "/auth/verify?token=" in line)
     response = client.get(link.split("8000", 1)[1], follow_redirects=False)
-    assert response.status_code == 303 and response.headers["location"] == "/app#/"
+    assert response.status_code == 303 and response.headers["location"] == "/ui/#/"
     return client
 
 
@@ -43,7 +43,8 @@ def test_without_a_session_the_api_answers_401(env):
     client = _client(root)
     assert client.get("/api/board").status_code == 401
     assert client.get("/api/auth/me").status_code == 401
-    assert client.get("/app").status_code == 200  # the page itself shows the sign-in form
+    # The page itself is public: it shows the sign-in form.
+    assert client.get("/app", follow_redirects=False).headers["location"] == "/ui/"
     assert client.get("/health").status_code == 200
 
 
@@ -72,7 +73,7 @@ def test_unknown_address_gets_the_same_answer_and_no_link(env):
 def test_a_bad_link_goes_back_to_the_sign_in_page(env):
     root, _ = env
     response = _client(root).get("/auth/verify?token=forged", follow_redirects=False)
-    assert response.headers["location"] == "/app#/login?expired=1"
+    assert response.headers["location"] == "/ui/#/login?expired=1"
 
 
 def test_each_company_sees_only_its_cases_and_decisions_carry_the_member(env):

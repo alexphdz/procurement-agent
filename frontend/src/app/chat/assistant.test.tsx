@@ -39,6 +39,7 @@ describe("assistant (CHAT-01…14)", () => {
     expect(screen.getByText(/About/)).toHaveTextContent("About PR-26-9291");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "What needs me today?" })));
     expect(posts[0]).toEqual({ url: "/api/chat", body: { text: "What needs me today?", focus: "PR-26-9291" } });
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe("/api/chat?focus=PR-26-9291");
     fireEvent.click(screen.getByRole("button", { name: "Ask about all cases" }));
     expect(screen.getByText("About all cases")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Back to PR-26-9291" })).toBeInTheDocument();
@@ -55,7 +56,7 @@ describe("assistant (CHAT-01…14)", () => {
       true,
     );
     await open();
-    expect(screen.getByText(/\d\d:\d\d · PR-26-9291$/)).toBeInTheDocument();
+    expect(screen.getAllByText(/^\d\d:\d\d$/).length).toBe(1);
     expect(screen.getByText("closes in 3 days").tagName).toBe("B");
     expect(screen.getByText(/<i>not html<\/i>/)).toBeInTheDocument();
     expect(screen.getByText("The agent could not answer: timeout")).toBeInTheDocument();
@@ -84,6 +85,13 @@ describe("assistant (CHAT-01…14)", () => {
     fireEvent.change(screen.getByLabelText(/Why not #1/), { target: { value: "Faster delivery confirmed" } });
     await act(async () => fireEvent.click(go));
     expect(posts.at(-1)).toEqual({ url: "/api/chat/proposals/p1/confirm", body: { supplier_id: "S2", reason: "Faster delivery confirmed" } });
+  });
+
+  test("the buyer can start a new conversation about the case", async () => {
+    const posts = serve([msg({ role: "buyer", text: "hola", focus: "PR-26-9291" })]);
+    await open();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "New conversation" })));
+    expect(posts[0]).toEqual({ url: "/api/chat/new", body: { focus: "PR-26-9291" } });
   });
 
   test("an expired card cannot be confirmed; a done action shows its result", async () => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ScreenLoading } from "../Loading";
 import {
-  AgentField, Amount, Button, Figure, Flag, Icon, Id, Modal, Situation, Table, TextInput, format, useToast,
+  Amount, Button, Figure, Flag, Icon, Id, Modal, Situation, Table, TextInput, format, useToast,
 } from "../../design-system";
 import { caseHref } from "../cases";
 import * as api from "./api";
@@ -64,9 +65,7 @@ export function History() {
 
   if (!stats) {
     return (
-      <div style={{ flex: 1, display: "grid", placeItems: "center" }} role="status" aria-label="Loading">
-        <AgentField state="work" size="l" />
-      </div>
+      <ScreenLoading />
     );
   }
   const total = Object.values(stats).reduce((a, b) => a + b, 0);
@@ -76,8 +75,7 @@ export function History() {
       {total === 0 ? (
         <div style={{ minHeight: "60vh", display: "grid", placeItems: "center" }}>
           <div className="qx-col" style={{ gap: 16, maxWidth: 620 }}>
-            <AgentField state="wait" size="l" />
-            <h1 style={{ margin: 0, font: "400 52px/56px var(--font-serif)" }}>
+            <h1 className="qx-display">
               Nothing remembered <em>yet.</em>
             </h1>
             <p className="qx-lede">Every quote and every PO is remembered from now on. Past purchases can be imported from Excel or CSV to compare from day one.</p>

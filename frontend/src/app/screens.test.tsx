@@ -23,7 +23,7 @@ describe("sign-in (AUTH-01…06)", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  test("the answer is the same neutral sentence; the link is asked for the official UI", async () => {
+  test("the answer is the same neutral sentence; the address is sent", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ status: "If this address has access, we sent you a sign-in link." }), { status: 200 }),
     );
@@ -31,7 +31,7 @@ describe("sign-in (AUTH-01…06)", () => {
     fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "alexis@empaques.mx" } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send me a link" })));
     expect(screen.getByRole("status")).toHaveTextContent("If this address has access, we sent you a sign-in link. Check your inbox; the link works once and expires in 15 minutes.");
-    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({ email: "alexis@empaques.mx", ui: true });
+    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({ email: "alexis@empaques.mx" });
     fireEvent.click(screen.getByRole("button", { name: "Use another email" }));
     expect(screen.getByLabelText("Work email")).toHaveValue("");
   });
@@ -67,6 +67,11 @@ describe("Cases home (HOME-01…04)", () => {
     expect(screen.getByRole("region", { name: "More decisions" })).toHaveTextContent("4 suppliersanswer by 14 Dec");
     expect(screen.getByRole("region", { name: "To check" })).toHaveTextContent("Reception closed without valid quotes");
     expect(screen.getByRole("region", { name: "QUOMP is working" })).toHaveTextContent("Waiting on 2 suppliers in 1 case · next deadline in 3 days");
+    const pipeline = screen.getByRole("region", { name: "Pipeline" });
+    expect(pipeline).toHaveTextContent("Pipeline · 4 open");
+    expect(within(pipeline).getByRole("link", { name: "RFQ: 2" })).toHaveTextContent("2 needs you");
+    expect(within(pipeline).getByRole("link", { name: "Comparison: 1" })).toHaveTextContent("1 to check");
+    expect(within(pipeline).getByRole("link", { name: "Quotes: 1" }).querySelector(".qx-pnote")!.textContent).toBe("");
   });
 
   test("nothing waiting: says so and lists what waits on others", () => {

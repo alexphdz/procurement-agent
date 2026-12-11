@@ -21,12 +21,13 @@ export function AllCases({ board, stage, justChanged, now = new Date() }: AllCas
     <div style={{ flex: 1, minHeight: 0, padding: "28px 40px", display: "flex", flexDirection: "column", gap: 24 }}>
       <div className="qx-row qx-between" style={{ flexWrap: "wrap", gap: 16 }}>
         <Tabs
+          wrap
           label="Stage"
           value={stage}
           onChange={(key) => (location.hash = href.cases(key))}
           items={[{ key: "all" as const, label: "All", count: board.cards.length }, ...STAGES.map((s) => ({ key: s.key, label: s.label, count: count(s.key) }))]}
         />
-        <label className="qx-row" style={{ gap: 8, height: 40, width: 300, padding: "0 14px", borderRadius: 999, background: "var(--surface-raised)", border: "1px solid var(--border-strong)", color: "var(--muted)" }}>
+        <label className="qx-row" style={{ gap: 8, height: 40, width: 300, maxWidth: "100%", padding: "0 14px", borderRadius: 999, background: "var(--surface-raised)", border: "1px solid var(--border-strong)", color: "var(--muted)" }}>
           <Icon name="search" size="s" />
           <input
             type="search"
@@ -75,7 +76,6 @@ export function CaseRow({ card, changed, now }: { card: Card; changed: boolean; 
               {q.received} of {q.invited}
             </b>
           </span>
-          {card.deadline && <span className="qx-meta">{format.deadline(card.deadline, now)}</span>}
         </span>
       )}
       {card.follow_ups_to_review > 0 && sit.kind !== "check" && (

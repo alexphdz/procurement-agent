@@ -47,7 +47,8 @@ def test_empty_board_has_the_columns_and_the_page_is_served(store):
         "done",
     ]
     assert board["cards"] == [] and board["mode"] == "simulated"
-    assert "<html" in client.get("/app").text.lower()
+    old = client.get("/app", follow_redirects=False)
+    assert old.status_code == 307 and old.headers["location"] == "/ui/"
 
 
 def test_pasted_request_becomes_a_case_waiting_for_approval(store):
@@ -226,7 +227,8 @@ def test_the_official_ui_is_served_at_ui_once_built(tmp_path):
 
     missing = FastAPI()
     mount_official_ui(missing, tmp_path / "no-build")
-    assert TestClient(missing).get("/ui/").status_code == 404
+    answer = TestClient(missing).get("/ui/")
+    assert answer.status_code == 503 and "npm --prefix frontend run build" in answer.text
 
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
@@ -279,7 +281,7 @@ def test_activity_says_who_acted_and_marks_decisions(store):
         assert (line["who"], line["decision"]) == (kind, decision), event
 
 
-def test_a_sign_in_link_asked_from_the_official_ui_lands_in_it(tmp_path, monkeypatch):
+def test_sign_in_links_land_in_the_buyer_ui(tmp_path, monkeypatch):
     from test_login_web import _client as auth_client
 
     from procurement_agent import auth
@@ -291,18 +293,12 @@ def test_a_sign_in_link_asked_from_the_official_ui_lands_in_it(tmp_path, monkeyp
         accounts, "default", "Demo", "pa-alexis", "alexphyt@gmail.com", "Alexis"
     )
     client = auth_client(tmp_path)
-    assert (
-        client.post(
-            "/api/auth/request-link", json={"email": "alexphyt@gmail.com", "ui": True}
-        ).status_code
-        == 200
-    )
+    client.post("/api/auth/request-link", json={"email": "alexphyt@gmail.com"})
     mail = sorted((tmp_path / "accounts" / "outbox").glob("*.txt"))[-1].read_text()
     link = next(line for line in mail.splitlines() if "/auth/verify?token=" in line)
-    assert link.endswith("&ui=1")
     landed = client.get(link.split("8000", 1)[1], follow_redirects=False)
     assert landed.headers["location"] == "/ui/#/"
-    expired = client.get("/auth/verify?token=forged&ui=1", follow_redirects=False)
+    expired = client.get("/auth/verify?token=forged", follow_redirects=False)
     assert expired.headers["location"] == "/ui/#/login?expired=1"
 
 
@@ -324,3 +320,16 @@ def test_the_case_view_shows_the_exact_outgoing_email_and_the_suppliers(store):
     assert info["name"] in outgoing["subjects"][first] and "@" in info["email"]
     assert detail["min_quotes"] == load_buyer_config().min_quotes
     assert detail["outgoing"]["po"] is None
+
+
+def test_approved_by_becomes_an_explicit_line_of_the_request():
+    from procurement_agent.models import InboundDocument
+    from procurement_agent.web.api import _with_approval
+
+    doc = InboundDocument(source_format="txt", file_name="pasted text", text="3 laptops")
+    assert _with_approval(lambda: doc, "  ", "Alexis")() is doc
+    text = _with_approval(lambda: doc, "Laura Méndez, sales manager", "Alexis")().text
+    assert text.endswith(
+        "Requisition approval: APPROVED by Laura Méndez, sales manager "
+        "(stated by Alexis in the app)."
+    )

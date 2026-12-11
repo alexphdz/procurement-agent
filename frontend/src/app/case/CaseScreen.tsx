@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { AgentField, Id, LinkButton, Pill, ProgressSteps, Situation, format, stepSummary, useToast } from "../../design-system";
+import { ScreenLoading } from "../Loading";
+import { Id, LinkButton, Pill, ProgressSteps, Situation, format, stepSummary, useToast } from "../../design-system";
 import { ApiError } from "../api";
 import { situation } from "../cases";
 import { Frame } from "../Frame";
@@ -92,9 +93,7 @@ export function CaseScreen({ id, onNewRequest }: { id: string; onNewRequest: () 
   if (!detail || !current) {
     return (
       <Frame section="cases" title={id} onNewRequest={onNewRequest} back={{ href: href.home, label: "Back to cases" }}>
-        <div style={{ flex: 1, display: "grid", placeItems: "center" }} role="status" aria-label="Loading">
-          <AgentField state="work" size="l" />
-        </div>
+        <ScreenLoading />
       </Frame>
     );
   }
@@ -123,7 +122,6 @@ export function CaseScreen({ id, onNewRequest }: { id: string; onNewRequest: () 
           <span style={{ fontWeight: 500, whiteSpace: "nowrap" }}>
             Step {steps.number} of {steps.total} · {steps.label}
           </span>
-          <span className="qx-meta" style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{card.status}</span>
         </div>
         <Body detail={detail} now={now} refresh={afterAction} open={setDialog} openRecord={() => setRecord(true)} />
       </Frame>
@@ -139,9 +137,8 @@ function NotFound({ id, onNewRequest }: { id: string; onNewRequest: () => void }
     <Frame section="cases" title="Case not found" onNewRequest={onNewRequest} back={{ href: href.home, label: "Back to cases" }}>
       <div className="qx-scroll" style={{ padding: "80px 40px" }}>
         <div className="qx-col" style={{ gap: 20, maxWidth: 640 }}>
-          <AgentField state="fail" size="l" />
           <Id>{id}</Id>
-          <h1 style={{ margin: 0, font: "400 56px/60px var(--font-serif)", letterSpacing: "-0.015em" }}>
+          <h1 className="qx-display">
             This case <em>isn’t here.</em>
           </h1>
           <p className="qx-lede">The link may be wrong, or the case belongs to another company. If you work for more than one, switch company from your menu.</p>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  AgentField, Button, Checkbox, DropZone, Id, Modal, Notes, Select, Situation, Tabs, TextArea, TextInput, format,
+  Blink, Button, Checkbox, DropZone, Id, Modal, Notes, Select, Situation, Tabs, TextArea, TextInput, format,
 } from "../../design-system";
 import { categoryLabel } from "../directory/Suppliers";
 import { useBoard } from "../session";
@@ -149,7 +149,7 @@ function Invite({ detail, onClose, refresh }: DialogProps) {
     >
       {!data && !error && (
         <div className="qx-row" style={{ gap: 12 }} role="status">
-          <AgentField state="work" />
+          <Blink />
           <span>Looking for active suppliers{main ? ` in ${category(main)}` : ""}</span>
         </div>
       )}
@@ -262,7 +262,9 @@ function Correct({ detail, onClose, refresh }: DialogProps) {
   const [error, setError] = useState<string | null>(null);
   const { run, running } = useAction(refresh);
   const id = detail.case.case_id;
-  const evidenceMissing = approval === "APPROVED" && !note.trim();
+  // Saying who approved it is marking it approved: a note is never silently ignored.
+  const status = approval || (note.trim() ? "APPROVED" : "");
+  const evidenceMissing = status === "APPROVED" && !note.trim();
 
   const apply = async () => {
     setError(null);
@@ -284,7 +286,7 @@ function Correct({ detail, onClose, refresh }: DialogProps) {
         .filter((it) => it.quantity || it.unit || it.specifications),
       required_by: date.trim() || null,
       delivery_site: site.trim() || null,
-      requisition_approval: approval || null,
+      requisition_approval: status || null,
       approval_note: note.trim() || null,
       resolved_gaps: [...gaps],
     };
@@ -342,7 +344,7 @@ function Correct({ detail, onClose, refresh }: DialogProps) {
             />
             <TextInput
               label="Approved by, and how"
-              note="Required for Approved"
+              note={approval ? "Required for Approved" : "Fills it as Approved"}
               placeholder="Who approved it and how"
               value={note}
               onChange={(e) => setNote(e.target.value)}

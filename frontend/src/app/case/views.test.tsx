@@ -19,6 +19,8 @@ describe("approve the RFQ (B)", () => {
   test("shows the suppliers with their addresses and the exact email as plain text", () => {
     wrap(<ApproveRfq {...props()} />);
     expect(screen.getByRole("heading", { name: "3 suppliers" })).toBeInTheDocument();
+    expect(screen.getByText("Recipients")).toBeInTheDocument();
+    expect(screen.getByText("Show emails")).toBeInTheDocument(); // one line, folded
     expect(screen.getByText("ventas@cartonerabajio.mx")).toBeInTheDocument();
     const mail = screen.getByRole("region", { name: "What each supplier receives" });
     expect(mail.querySelector("pre")!.textContent).toBe("Hello,\n\n<b>exact</b> RFQ");
@@ -72,9 +74,12 @@ describe("choose a supplier (E)", () => {
     const fetch = ok();
     const rows = [row({}), row({ supplier_id: "SUP-2", supplier_name: "Empaques Acme", total: 120, rank: 2, score: 0.8, warnings: [{ flag: "LATE", detail: "2 days late" }] })];
     wrap(<Choose {...props(detail({ card: { action: "choose_supplier" }, case: { state: "COMPARISON_READY", comparison: comparison(rows), quotes: [quote(), quote({ supplier_id: "SUP-2" })] } }))} />);
-    expect(screen.getByRole("heading", { name: "2 replies, 2 comparable" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cartonera del Bajío" })).toBeInTheDocument();
+    expect(screen.getByText(/Best of 2 replies, 2 comparable/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Other quotes" })).toBeInTheDocument();
     expect(screen.getByText("Late: 2 days late")).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Choose Empaques Acme"));
+    expect(screen.getByText("Rank 1 · recommended · not selected")).toBeInTheDocument();
     const choose = screen.getByRole("button", { name: "Choose Empaques Acme and draft the PO" });
     expect(choose).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/Why Empaques Acme instead of #1/), { target: { value: "Faster" } });
@@ -86,6 +91,8 @@ describe("choose a supplier (E)", () => {
     const rows = [row({}), row({ supplier_id: "SUP-2", supplier_name: "Grupo Ondupack", comparable: false, rank: null, reasons: [{ flag: "CURRENCY_MISMATCH", detail: "quoted USD" }] })];
     wrap(<Choose {...props(detail({ card: { action: "choose_supplier" }, case: { state: "COMPARISON_READY", comparison: comparison(rows) } }))} />);
     expect(screen.getByText("Minimum not reached")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Other quotes" })).toBeNull();
+    expect(screen.getByText("1 reply, no rank and no choice")).toBeInTheDocument();
     expect(screen.getByText("Currency mismatch: quoted USD")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Choose Cartonera del Bajío and draft the PO" })).toBeEnabled();
   });
@@ -148,5 +155,28 @@ describe("waiting for quotes (H) and checks (G)", () => {
     expect(screen.getByRole("heading", { name: "PO sent to Cartonera del Bajío" })).toBeInTheDocument();
     expect(screen.getByText(/PO-0094 for 40,400.00 MXN · approved by Alexis · 10 Dec · 21:04/)).toBeInTheDocument();
     expect(screen.getByText("This case is closed. Nothing else can be decided here.")).toBeInTheDocument();
+  });
+});
+
+describe("correct the request (CASEX-11)", () => {
+  test("writing who approved it marks the requisition approved", async () => {
+    const { CaseDialog } = await import("./dialogs");
+    const sent: unknown[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      if (init?.body) sent.push(JSON.parse(String(init.body)));
+      return new Response("{}", { status: 200 });
+    });
+    const held = detail({ case: { state: "INTAKE_DONE", decision: { action: "HOLD_FOR_APPROVAL", reasons: [] } } });
+    await act(async () => {
+      render(
+        <ToastProvider>
+          <CaseDialog dialog="correct" detail={held} onClose={() => undefined} refresh={() => undefined} />
+        </ToastProvider>,
+      );
+    });
+    fireEvent.change(screen.getByLabelText(/Approved by, and how/), { target: { value: "Laura Méndez, by email" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apply the correction" })));
+    expect(sent[0]).toMatchObject({ requisition_approval: "APPROVED", approval_note: "Laura Méndez, by email" });
+    vi.restoreAllMocks();
   });
 });

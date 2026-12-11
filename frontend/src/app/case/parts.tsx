@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { AgentField, Button, Flag, Notes, Tile, format, useToast, type AgentState } from "../../design-system";
+import { Button, Flag, Notes, Tile, format, useToast } from "../../design-system";
 import type { ActivityEvent } from "../api";
 import type { CaseDetail } from "./types";
 import { currentRfq, incoterm } from "./model";
@@ -16,7 +16,7 @@ export function OneColumn({ children }: { children: ReactNode }) {
 /** Review on the left, the decision (exact email + button) on the right (CASE-09, 15, 17…). */
 export function TwoColumns({ main, side, sideWidth = 480 }: { main: ReactNode; side: ReactNode; sideWidth?: number }) {
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: `minmax(0, 1fr) ${sideWidth}px`, gap: 48, padding: "28px 40px 24px" }}>
+    <div className="qx-two" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: `minmax(0, 1fr) ${sideWidth}px`, gap: 48, padding: "28px 40px 24px" }}>
       <div style={{ overflow: "auto", display: "flex", flexDirection: "column", gap: 24, minWidth: 0 }}>{main}</div>
       <div style={{ display: "flex", flexDirection: "column", gap: 20, minHeight: 0, overflow: "auto" }}>{side}</div>
     </div>
@@ -24,7 +24,6 @@ export function TwoColumns({ main, side, sideWidth = 480 }: { main: ReactNode; s
 }
 
 interface HeadlineProps {
-  agent: AgentState;
   /** A word above the title ("Check · agent stopped"). */
   flag?: string;
   title: ReactNode;
@@ -32,13 +31,35 @@ interface HeadlineProps {
   notes?: string[];
 }
 
-/** The agent's field, the situation in a sentence and what it means (§6.3 A, D, G). */
-export function Headline({ agent, flag, title, lede, notes }: HeadlineProps) {
+/** One line that opens into a plain list: label, the line, and a show/hide word (CASE-09, 15d). */
+export function Fold({ label, line, show, hide, rows }: { label: string; line: ReactNode; show: string; hide: string; rows: Array<{ key: string; left: ReactNode; right: ReactNode }> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="qx-row qx-between" style={{ cursor: "pointer", padding: "10px 0", listStyle: "none", flexWrap: "nowrap" }}>
+        <span style={{ minWidth: 0 }}>
+          <span className="qx-label">{label}</span> <span style={{ marginLeft: 8 }}>{line}</span>
+        </span>
+        <span className="qx-meta" style={{ textDecoration: "underline", flex: "none", marginLeft: 16 }}>{open ? hide : show}</span>
+      </summary>
+      <ul className="qx-list" style={{ borderBottom: "1px solid var(--border)" }}>
+        {rows.map((r) => (
+          <li key={r.key} className="qx-row qx-between" style={{ padding: "9px 0", borderTop: "1px solid var(--border)", gap: 16 }}>
+            {r.left}
+            {r.right}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** The situation in a sentence and what it means (§6.3 A, D, G). */
+export function Headline({ flag, title, lede, notes }: HeadlineProps) {
   return (
     <>
       <div className="qx-col" style={{ gap: 16, paddingTop: 16 }}>
-        <AgentField state={agent} size="l" />
-        {flag && (
+        {flag?.includes("·") && (
           <span style={{ fontSize: 14 }}>
             <Flag>{flag}</Flag>
           </span>
@@ -102,7 +123,7 @@ export function RfqTerms({ detail, now }: { detail: CaseDetail; now: Date }) {
   const rfq = currentRfq(detail);
   if (!rfq) return null;
   return (
-    <section aria-label="Terms" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+    <section aria-label="Terms" className="qx-tiles">
       <Tile label="Deliver to" value={rfq.delivery_site} note={`required ${format.day(rfq.required_by, now)}`} />
       <Tile label="Terms" value={incoterm(rfq.incoterm)} note={`currency ${rfq.currency}`} />
       <Tile label="Answer by" value={format.day(rfq.response_deadline, now)} note={format.deadline(rfq.response_deadline, now)} />

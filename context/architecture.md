@@ -198,8 +198,8 @@ RECEIVING_QUOTES whose response deadline has passed (existing closing rule, unde
 `procure serve` runs it every `deadline_check_minutes`; `procure check-deadlines` runs it once.
 
 ## Phase 13: buyer UI
-`procure serve` also serves the buyer app at `/app` (plain HTML/CSS/JS in `web/static/`, no build)
-and its JSON API at `/api` (`web/api.py`). `web/views.py` derives what the buyer sees (column,
+`procure serve` also serves the buyer app (since UI-05 the React UI in `frontend/`, at `/ui`; `/`
+and `/app` redirect there) and its JSON API at `/api` (`web/api.py`). `web/views.py` derives what the buyer sees (column,
 status in words, next step, progress steps, activity text). Human gates call the same workflow
 functions as the CLI; slow work runs in background jobs. Live work: `workflow/jobs.py`
 (job files in runtime/jobs/ + `.busy` markers written by `CaseStore.lock`). The page polls every 2 s.
@@ -329,7 +329,7 @@ from the forwarded message. The case page shows "Forwarded by …".
 `notify.py`: `CaseStore.append_audit` (files and PostgreSQL) calls `notify.on_audit` after writing
 the event (single hook, never raises). Events that need the buyer (`DEFAULT_EVENTS`; company
 settings `notifications.events/enabled/extra_to`) become one email to every active member of the
-company with a link `APP_BASE_URL/app#/cases/<id>`; messages built by code. Records in
+company with a link `APP_BASE_URL/ui/#/cases/<id>`; messages built by code. Records in
 `<company root>/notifications/log.json` (dedup by the event's hash, status, attempts, error);
 failures are retried by the serve loop (max 3 tries). Simulated mode writes to
 `notifications/outbox/`, Mailgun mode sends from `pa-notify@<domain>`.
@@ -346,8 +346,8 @@ product states to the design system's grammar (StepStatus → segment classes, S
 patterns…), so screens never write `q-`/`qx-` classes. `format.ts` = the data formats of
 `docs/ui-functional-spec.md` §17. `src/catalog/` renders every component in each state
 (`#/design-system`). Icons: `npm run icons` regenerates `icons.generated.ts` from the SVG files.
-FastAPI serves `frontend/dist` at `/ui` when it is built (`web/api.mount_official_ui`); `/app`
-stays until the screens are migrated.
+FastAPI serves `frontend/dist` at `/ui` when it is built (`web/api.mount_official_ui`; without a
+build `/ui` answers how to make one).
 
 ## UI-02: access, frame, Cases home, New request (official UI)
 `frontend/src/app/`: `api.ts` (typed client; a 401 fires `procure:session-ended`), `session.tsx`
@@ -358,7 +358,7 @@ switching company) and `screens/` (SignIn, Home, AllCases, Activity, NewRequest)
 board cards carry `title_main`, `more_items`, `updated_at`, `deadline` and `figures` (the numbers
 of the decision, `views.figures`); activity events carry `who` and `decision`; a sign-in link asked
 with `ui: true` carries `&ui=1` and `/auth/verify` lands in `/ui`. Case, suppliers, history, team
-and assistant still open in `/app` until their phase.
+and assistant came in UI-03…05.
 
 ## UI-03: case screen (official UI)
 `frontend/src/app/case/`: `types.ts` (the case detail as the screen reads it), `api.ts` (the human
@@ -381,4 +381,13 @@ still opens in `/app`.
 `frontend/src/app/chat/`: `Assistant.tsx` (the panel: focus on the open case or all cases,
 messages with bold-only formatting, thinking, refusal, proposals and decision cards that confirm
 through `/api/chat/proposals/{id}/confirm|cancel`) and `context.tsx` (open/closed, remembered per
-browser; `body.chat-open` narrows the screen). Every screen of the buyer UI now exists in `/ui`.
+browser; `body.chat-open` narrows the screen). Every screen of the buyer UI exists in `/ui`, which replaced the old `/app` (removed:
+`web/static/`). `/` and `/app` redirect to `/ui/` and keep the `#/…` route, so old links still open;
+sign-in links and notification emails point to `/ui`.
+
+## UI-06: calm, responsive; conversations
+Responsive rules live in `frontend/src/design-system/app.css` as container queries on `.qx-body`
+(the room the screen really has). Chat conversations (`chat/store.conversation`): messages share a
+`focus` (a case or none); a system line "New conversation" starts over; the chat agent gets at most
+12 messages of the same conversation from the last 6 hours. `POST /api/requests` takes an optional
+`approved_by`, appended to the document as an explicit approval line (`web/api._with_approval`).

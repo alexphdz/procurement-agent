@@ -383,3 +383,35 @@ textarea.qx-in { height: auto; min-height: 84px; padding: 10px 14px; resize: ver
 .qx-pcard { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 
 .qx-shade { position: absolute; inset: 0; background: rgba(23, 23, 23, 0.28); }
+
+/* ---------- Loading & thinking — NOT case status ----------
+   AgentField (qx-field, qx-strip) is reserved for the status of a case. Everything else that waits uses these:
+   qx-orb: the agent thinking · qx-blink / qx-dots: inline waiting · qx-line: a region loading · qx-skel: content not yet there */
+.qx-orb { --s: 64px; display: inline-block; width: var(--s); height: var(--s); flex: none; vertical-align: middle; }
+.qx-orb canvas { display: block; }
+.qx-orb--xs { --s: 20px; } .qx-orb--s { --s: 32px; } .qx-orb--l { --s: 160px; }
+
+.qx-blink { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); flex: none; vertical-align: middle; animation: qx-blink 1.6s infinite ease-in-out; }
+@keyframes qx-blink { 0%, 100% { opacity: .2; transform: scale(.7); } 50% { opacity: 1; transform: scale(1); } }
+
+.qx-dots { display: inline-flex; gap: 3px; align-items: center; vertical-align: middle; color: inherit; }
+.qx-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .2; animation: qx-dots 1.2s infinite ease-in-out; }
+.qx-dots i:nth-child(2) { animation-delay: .15s; } .qx-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes qx-blinks { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+
+.qx-line { position: relative; display: block; height: 1px; background: var(--border); }
+.qx-line::after { content: ""; position: absolute; top: -2px; left: 0; width: 5px; height: 5px; border-radius: 50%; background: var(--ink); animation: qx-travel 1.8s infinite cubic-bezier(.65, 0, .35, 1); }
+@keyframes qx-travel { 0% { left: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { left: calc(100% - 5px); opacity: 0; } }
+
+.qx-skel { display: flex; flex-direction: column; gap: 14px; }
+.qx-skel i { display: block; height: 2px; background: radial-gradient(circle, var(--border-control) 1px, transparent 1.4px) 0 50% / 6px 2px repeat-x; animation: qx-skel 1.8s infinite ease-in-out; }
+.qx-skel i:nth-child(3n+2) { width: 78%; animation-delay: .2s; } .qx-skel i:nth-child(3n) { width: 52%; animation-delay: .4s; }
+@keyframes qx-skel { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+
+.is-busy { pointer-events: none; }
+.q-btn.is-busy .qx-dots, .qx-btn.is-busy .qx-dots { margin-right: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .qx-blink, .qx-dots i, .qx-skel i { animation: none; opacity: .6; }
+  .qx-line::after { animation: none; left: 0; opacity: 1; }
+}

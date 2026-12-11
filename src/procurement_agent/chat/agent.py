@@ -2,17 +2,20 @@
 tools only. It answers the buyer; actions become proposal cards the buyer confirms."""
 
 import json
-from datetime import date
+from datetime import date, timedelta
 
+from procurement_agent.chat.store import RECENT, conversation
 from procurement_agent.chat.tools import api_tools, execute_chat_tool
 from procurement_agent.config import BuyerConfig
 from procurement_agent.llm.client import AgentLLM, load_prompt
 from procurement_agent.llm.usage import usage_scope
 from procurement_agent.models.chat import ChatMessage
+from procurement_agent.models.rfq import utc_now
 from procurement_agent.store import CaseStore
 
 MAX_STEPS = 8
-HISTORY = 16  # previous messages given as context
+HISTORY = 12  # previous messages of the same conversation given as context
+STALE = timedelta(hours=6)  # older messages are a past conversation, not context
 
 
 def run_chat_turn(
@@ -24,7 +27,9 @@ def run_chat_turn(
     today: date,
 ) -> str:
     chat = store.chat()
-    history = chat.messages(HISTORY)
+    since = utc_now() - STALE
+    history = [m for m in conversation(chat.messages(RECENT), focus) if m.at >= since]
+    history = history[-HISTORY:]
     chat.add("buyer", text, focus=focus)
     context = f"(Today: {today}." + (
         f" The buyer is looking at case {focus}.)" if focus else " The buyer is on the board.)"

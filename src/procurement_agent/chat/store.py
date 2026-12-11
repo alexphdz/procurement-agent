@@ -10,6 +10,22 @@ from procurement_agent.models.chat import ChatMessage, Proposal, ProposalStatus
 from procurement_agent.models.rfq import utc_now
 from procurement_agent.store import CaseStore
 
+NEW_CONVERSATION = "New conversation"  # a system line: the buyer started over here
+RECENT = 500  # messages read to rebuild a conversation
+
+
+def conversation(messages: list[ChatMessage], focus: str | None) -> list[ChatMessage]:
+    """One conversation: the messages about this case (or about all cases, focus None) since the
+    buyer last started a new one. Talk about other cases never leaks into it."""
+    thread = [m for m in messages if m.focus == focus]
+    starts = [i for i, m in enumerate(thread) if m.role == "system" and m.text == NEW_CONVERSATION]
+    return thread[starts[-1] + 1 :] if starts else thread
+
+
+def focus_of(messages: list[ChatMessage], proposal_id: str) -> str | None:
+    """The conversation a card was shown in (its result is posted there)."""
+    return next((m.focus for m in messages if m.proposal and m.proposal.id == proposal_id), None)
+
 
 class ChatStore:
     def __init__(self, store: CaseStore):

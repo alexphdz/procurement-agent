@@ -215,12 +215,15 @@ def test_api_chat_proposal_confirm_and_result(store, pending):
         ).status_code
         == 200
     )
-    history = client.get("/api/chat").json()
+    history = client.get("/api/chat?focus=PR-26-9001").json()
     assert not history["thinking"]
+    assert client.get("/api/chat").json()["messages"] == []  # another conversation
     proposal = next(m["proposal"] for m in history["messages"] if m["proposal"])
     assert client.post(f"/api/chat/proposals/{proposal['id']}/confirm").status_code == 200
-    messages = client.get("/api/chat").json()["messages"]
+    messages = client.get("/api/chat?focus=PR-26-9001").json()["messages"]
     assert messages[-1]["text"].startswith("✓ PR-26-9001")
+    assert client.post("/api/chat/new", json={"focus": "PR-26-9001"}).status_code == 200
+    assert client.get("/api/chat?focus=PR-26-9001").json()["messages"] == []
     assert client.post(f"/api/chat/proposals/{proposal['id']}/confirm").status_code == 409
     assert client.post(f"/api/chat/proposals/{proposal['id']}/cancel").status_code == 409
 
@@ -236,3 +239,40 @@ def test_api_chat_errors_are_shown_not_lost(store):
     assert history["messages"][-1]["text"].startswith("✗ The agent could not answer")
     assert not history["thinking"]
     assert client.post("/api/chat", json={"text": " "}).status_code == 400
+
+
+# --- Conversations (UI-06) ---------------------------------------------------------------------
+
+
+def test_each_case_has_its_own_conversation_and_the_buyer_can_start_over(store, pending):
+    from procurement_agent.chat.store import NEW_CONVERSATION, conversation
+
+    chat = ChatStore(store)
+    chat.add("buyer", "about all cases")
+    chat.add("buyer", "about the gloves", focus="PR-26-9001")
+    llm = ChatLLM([], final="ok")
+    _chat(store, llm, "¿Cómo va?", focus="PR-26-9001")
+    given = str(llm.calls[0][0])
+    assert "about the gloves" in given and "about all cases" not in given
+
+    chat.add("system", NEW_CONVERSATION, focus="PR-26-9001")
+    llm = ChatLLM([], final="ok")
+    _chat(store, llm, "¿Y ahora?", focus="PR-26-9001")
+    assert "about the gloves" not in str(llm.calls[0][0])
+    shown = conversation(chat.messages(), "PR-26-9001")
+    assert [m.text for m in shown] == ["¿Y ahora?", "ok"]
+    assert [m.text for m in conversation(chat.messages(), None)] == ["about all cases"]
+
+
+def test_old_messages_are_not_given_as_context(store, pending):
+    from datetime import timedelta
+
+    from procurement_agent.models.rfq import utc_now
+
+    chat = ChatStore(store)
+    chat.add("buyer", "yesterday's question")
+    with chat._locked() as messages:
+        messages[-1].at = utc_now() - timedelta(days=1)
+    llm = ChatLLM([], final="ok")
+    _chat(store, llm, "hoy")
+    assert "yesterday's question" not in str(llm.calls[0][0])

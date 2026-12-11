@@ -56,7 +56,7 @@ def test_rfq_waiting_for_approval_emails_every_active_member_once(store, case):
     assert "To: alexphyt@gmail.com, luis@demo.example" in mail
     assert "old@demo.example" not in mail
     assert "PR-26-9001" in mail and "RFQ ready for your approval" in mail
-    assert "http://127.0.0.1:8000/app#/cases/PR-26-9001" in mail
+    assert "http://127.0.0.1:8000/ui/#/cases/PR-26-9001" in mail
 
 
 def test_events_that_do_not_need_the_buyer_send_nothing(store, case):

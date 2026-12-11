@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, FastAPI, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -33,7 +33,6 @@ from procurement_agent.workflow.invitations import INVITABLE
 from procurement_agent.workflow.jobs import Job, JobTracker, busy_cases
 from procurement_agent.workflow.quotes import CLOSED, RECEIVING
 
-STATIC = Path(__file__).parent / "static"
 UI_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 UPLOAD_TYPES = {".txt", ".eml", ".pdf", ".xlsx", ".json"}
 QUOTABLE = RECEIVING + CLOSED  # the buyer may add a quote until a supplier is chosen (V1-01)
@@ -67,6 +66,10 @@ class Comment(BaseModel):
 
 class ChatInput(BaseModel):
     text: str
+    focus: str | None = None
+
+
+class ChatFocus(BaseModel):
     focus: str | None = None
 
 
@@ -216,9 +219,10 @@ def install(
         background: BackgroundTasks,
         text: str = Form(default=""),
         file: UploadFile | None = None,
+        approved_by: str = Form(default=""),
     ) -> dict[str, str]:
         store = get_store()
-        read = await _document(store, text, file)
+        read = _with_approval(await _document(store, text, file), approved_by, buyer(get_config()))
         source = file.filename if file is not None and file.filename else "pasted text"
         tracker = JobTracker(store)
         job = Job(label=f"Reading {source}")
@@ -776,13 +780,28 @@ def install(
     # --- Chat with the central agent (Phase 17) -----------------------------------------------
 
     @api.get("/chat")
-    def chat_history() -> dict[str, Any]:
+    def chat_history(focus: str = "") -> dict[str, Any]:
+        """The conversation about one case (`focus`) or about all cases (no focus)."""
+        from procurement_agent.chat.store import RECENT, conversation
 
         chat = get_store().chat()
+        messages = conversation(chat.messages(RECENT), focus or None)[-80:]
         return {
-            "messages": [m.model_dump(mode="json") for m in chat.messages(80)],
+            "messages": [m.model_dump(mode="json") for m in messages],
             "thinking": chat.thinking(),
         }
+
+    @api.post("/chat/new")
+    def chat_new(body: ChatFocus) -> dict[str, str]:
+        """Start over: earlier messages of this conversation are no longer shown nor given to the
+        agent (they stay stored)."""
+        from procurement_agent.chat.store import NEW_CONVERSATION
+
+        chat = get_store().chat()
+        if chat.thinking():
+            raise HTTPException(409, "The agent is still answering your previous message")
+        chat.add("system", NEW_CONVERSATION, focus=body.focus or None)
+        return {"status": "new"}
 
     @api.post("/chat")
     def chat_send(body: ChatInput, background: BackgroundTasks) -> dict[str, str]:
@@ -803,7 +822,11 @@ def install(
                     body.text.strip(), body.focus or None, get_llm(), store, config, today()
                 )
             except Exception as error:  # shown in the chat, never lost
-                chat.add("system", f"✗ The agent could not answer: {str(error)[:200]}")
+                chat.add(
+                    "system",
+                    f"✗ The agent could not answer: {str(error)[:200]}",
+                    focus=body.focus or None,
+                )
             finally:
                 chat.set_thinking(False)
 
@@ -851,11 +874,13 @@ def install(
 
     app.include_router(api)
 
+    @app.get("/", include_in_schema=False)
     @app.get("/app", include_in_schema=False)
-    def page() -> FileResponse:
-        return FileResponse(STATIC / "index.html")
+    def page() -> RedirectResponse:
+        """The buyer UI lives at /ui. Old links (/app#/cases/…) keep working: the browser keeps
+        the #fragment across the redirect and the routes are the same."""
+        return RedirectResponse("/ui/", status_code=307)
 
-    app.mount("/app/static", StaticFiles(directory=STATIC), name="static")
     mount_official_ui(app, UI_DIST)
 
 
@@ -901,10 +926,19 @@ def _outgoing(case: Case, directory: list, config: BuyerConfig) -> dict[str, Any
 
 
 def mount_official_ui(app: FastAPI, dist: Path) -> None:
-    """The official UI (frontend/, React) once built with `npm run build`, at /ui. Until its
-    screens replace /app, both are served; without a build, /ui simply does not exist."""
+    """The buyer UI (frontend/, React) built with `npm run build`, served at /ui. Without a build,
+    /ui says how to make one."""
     if (dist / "index.html").is_file():
         app.mount("/ui", StaticFiles(directory=dist, html=True), name="ui")
+        return
+
+    @app.get("/ui/", include_in_schema=False)
+    def no_build() -> PlainTextResponse:
+        return PlainTextResponse(
+            "The buyer UI is not built. Run: npm --prefix frontend install && "
+            "npm --prefix frontend run build",
+            status_code=503,
+        )
 
 
 async def _document(store: CaseStore, text: str, file: UploadFile | None):
@@ -923,6 +957,21 @@ async def _document(store: CaseStore, text: str, file: UploadFile | None):
         doc = InboundDocument(source_format="txt", file_name="pasted text", text=text)
         return lambda: doc
     raise HTTPException(400, "Attach a file or paste the text")
+
+
+def _with_approval(read: Callable[[], InboundDocument], approved_by: str, by: str):
+    """The buyer says who approved the purchase when creating the request: it becomes an explicit
+    line of the document, so the agent reads it like any written approval (and it is on record)."""
+    approved_by = approved_by.strip()[:200]
+    if not approved_by:
+        return read
+
+    def with_line() -> InboundDocument:
+        doc = read()
+        line = f"Requisition approval: APPROVED by {approved_by} (stated by {by} in the app)."
+        return doc.model_copy(update={"text": f"{doc.text}\n\n{line}"})
+
+    return with_line
 
 
 def _need(comment: str) -> None:

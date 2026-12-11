@@ -42,7 +42,7 @@ export function Rail(props: RailProps) {
     <>
       <nav className="qx-rail" aria-label="Main">
         <div style={{ marginBottom: 14 }}>
-          <Logo kind="app" size={34} />
+          <Logo kind="symbol" size={34} />
         </div>
         <a href={hrefs.cases} aria-current={current("cases")}>
           <Icon name="inbox" />
@@ -147,7 +147,7 @@ export function AgentAddress({ address }: { address: string }) {
       Copied · forward requests and quotes here
     </button>
   ) : (
-    <button type="button" className="qx-pill" onClick={copy} aria-label={`Copy the agent address ${address}`} title="Forward requests and quotes here">
+    <button type="button" className="qx-pill qx-addr" onClick={copy} aria-label={`Copy the agent address ${address}`} title="Forward requests and quotes here">
       <code>{address}</code>
       <Icon name="copy" size="s" />
     </button>
@@ -157,9 +157,11 @@ export function AgentAddress({ address }: { address: string }) {
 /** Real email vs demo: the buyer must never confuse a demo with real sending. */
 export function EmailMode({ mode }: { mode: "real" | "demo" }) {
   return mode === "demo" ? (
-    <span className="qx-flag" role="status">Demo · suppliers simulated</span>
+    <span className="qx-flag" role="status" style={{ whiteSpace: "nowrap" }} title="Suppliers are simulated: no real email goes out">
+      Demo · simulated
+    </span>
   ) : (
-    <span className="qx-quiet" role="status">Real email</span>
+    <span className="qx-quiet" role="status" style={{ whiteSpace: "nowrap" }}>Real email</span>
   );
 }
 
@@ -205,7 +207,7 @@ export function TopBar({ title, subtitle, back, aside, mode, agentAddress, offli
         <span className="qx-h3" style={ONE_LINE}>{title}</span>
         {subtitle && <span className="qx-meta" style={ONE_LINE}>{subtitle}</span>}
       </div>
-      {aside && <span style={{ marginLeft: 12 }}>{aside}</span>}
+      {aside && <span style={{ marginLeft: 12, whiteSpace: "nowrap" }}>{aside}</span>}
       <div className="qx-grow" />
       {offline && <Offline lastUpdate={offline} />}
       <EmailMode mode={mode} />

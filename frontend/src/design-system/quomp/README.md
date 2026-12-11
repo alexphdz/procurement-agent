@@ -1,6 +1,6 @@
 QUOMP is an AI procurement agent — **Your AI buyer.** It does the operational work of a professional buyer (reading requests, preparing RFQs, chasing suppliers, comparing quotes, drafting POs); the buyer reviews, decides and approves. The identity is **Quiet Intelligence**: sophisticated technology working calmly in the background, turning scattered information into structured, understandable actions — *from complexity to clarity*.
 
-Build everything from this system: tokens in `tokens.json` (compiled to `tokens.css`), component styles in `components/bundle.css` (classes prefixed `q-`), fonts in `fonts/`, marks, graphics and icons under `assets/`.
+Build everything from this system: tokens in `tokens.json` (compiled to `tokens.css`), component styles in `components/bundle.css` (classes prefixed `q-` and `qx-`), behaviour in `components/bundle.js` (load it after the stylesheet; it draws the AgentOrb and exposes `window.QUOMP`), fonts in `fonts/`, marks, graphics and icons under `assets/`.
 
 ## Principles
 
@@ -71,11 +71,12 @@ Components: `QuotationAnalysis`, `RequestRow`, `WorkflowRing`, `DecisionBlock`, 
 
 ## App layer (buyer interface)
 
-The product screens are built from the App components: `AppShell`, `AgentField`, `ProgressSteps`, `Situation`, `Notice`, `Surfaces`, `MailPreview`, `Actions`, `Forms`, `DataViz`, `Overlays`, `AssistantCards`. Their classes use the prefix `qx-`.
+The product screens are built from the App components: `AppShell`, `AgentField`, `ProgressSteps`, `Situation`, `Notice`, `Surfaces`, `MailPreview`, `Actions`, `Forms`, `DataViz`, `Overlays`, `AssistantCards`, `AgentOrb`, `Loading`. Their classes use the prefix `qx-`.
 
 - **Three layers on every case screen.** Decision: the one thing needed now, dominant. Review: everything to check before deciding, including the exact outgoing message. Reference: history and records, on demand in a side panel.
 - **One number leads.** A count, a total or a date in `qx-big` or `qx-amt`; the rest steps down.
-- **The agent is a field of dots.** `AgentField` in ink on the page ground, never on a dark plate, always beside a sentence. Terracotta appears in it only as the single square that waits on the buyer.
+- **Three dot instruments, three meanings.** `AgentField` (the 8×4 matrix and its inline `qx-strip`) is reserved for **case status**: working, waiting on others, waiting on you, resolved, stopped. `AgentOrb` (a turning sphere of dots) is **QUOMP thinking**, in the conversation and the assistant's status. `Loading` (`qx-blink`, `qx-dots`, `qx-line`, `qx-skel`) is **everything else that waits**. Never swap them.
+- **The field is ink on the ground.** AgentField and the orb are never on a dark plate and never without a sentence beside them. Terracotta appears in the field only as the single square that waits on the buyer; the orb and loaders have no accent.
 - **Warnings are marks, not blocks.** A hollow amber square with words (`qx-flag`) beside the datum, and the same warnings listed above the decision button (`qx-notes`). No filled warning cards.
 - **Few panels.** `qx-card` for what the buyer acts on, `qx-tile` for terms, `qx-prow` for queue rows; everything else is open on the ground.
 - **Progress is square.** Ten segments of equal height, no radius. The buyer’s steps are hollow when pending, notched when done and terracotta when current.
@@ -102,7 +103,7 @@ The product screens are built from the App components: `AppShell`, `AgentField`,
 
 ## Motion and states
 
-- Motion is short and functional (120–200ms, ease-out). The only looping animations are the processing pulse (three dots) and the AgentField sweep; both stop under `prefers-reduced-motion`.
+- Motion is short and functional (120–200ms, ease-out). Looping motion is reserved for things that wait: the AgentField sweep and breathing (case status), the AgentOrb rotation (QUOMP thinking, via `components/bundle.js`) and the loaders. All of them stop under `prefers-reduced-motion`.
 - Hover darkens fills by one step (`graphite`, `accent-hover`) or adds `surface-sunken` behind ghost elements. Focus is always a visible 2px `focus` ring with 2px offset in ink (≥15:1).
 - Disabled controls keep their label in `muted` with a `border-strong` outline.
 

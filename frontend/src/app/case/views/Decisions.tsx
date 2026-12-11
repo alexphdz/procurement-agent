@@ -1,8 +1,8 @@
 import { useState } from "react";
 import {
-  AgentField, Amount, Button, Id, MailPreview, Missing, Table, TextArea, Tile, format,
+  Amount, Logo, Button, Id, MailPreview, Missing, Table, TextArea, Tile, format,
 } from "../../../design-system";
-import { ActionBar, RfqTerms, TwoColumns, useAction } from "../parts";
+import { ActionBar, Fold, RfqTerms, TwoColumns, useAction } from "../parts";
 import { currentRfq, lastChange, lastQuestions, supplierName } from "../model";
 import * as actions from "../api";
 import type { RequestItem } from "../types";
@@ -25,9 +25,6 @@ export function Questions({ detail, now, refresh, open }: ViewProps) {
       main={
         <>
           <section className="qx-col" style={{ gap: 8 }}>
-            <div style={{ marginBottom: 8 }}>
-              <AgentField state="you" />
-            </div>
             <span className="qx-label">Before asking suppliers</span>
             <h1 className="qx-h1" style={{ fontSize: 36, lineHeight: "42px" }}>
               {q.needed.length === 1 ? "1 detail is missing" : `${q.needed.length} details are missing`}
@@ -43,7 +40,7 @@ export function Questions({ detail, now, refresh, open }: ViewProps) {
               </li>
             ))}
           </ul>
-          <section aria-label="Request" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+          <section aria-label="Request" className="qx-tiles">
             <Tile label="Requester" value={request.requester ?? <Missing>unknown</Missing>} note={request.department ?? undefined} />
             <Tile
               label="Deliver to"
@@ -157,21 +154,26 @@ export function ApproveRfq({ detail, now, refresh, open }: ViewProps) {
               </span>
               <span>“{change.comment}”</span>
               {change.note && (
-                <span className="qx-row" style={{ gap: 10, alignItems: "flex-start" }}>
-                  <AgentField state="done" />
+                <span className="qx-row" style={{ gap: 10, alignItems: "flex-start", color: "var(--graphite)", flexWrap: "nowrap" }}>
+                  <span style={{ flex: "none" }}>
+                    <Logo kind="symbol" size={20} decorative />
+                  </span>
                   <span>{change.note}</span>
                 </span>
               )}
             </section>
           )}
-          <section aria-label="Suppliers" style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(n, 4)}, minmax(0, 1fr))`, gap: 10 }}>
-            {rfq.supplier_ids.map((sid) => (
-              <div key={sid} className="qx-tile" style={{ padding: "12px 14px" }}>
-                <b style={{ fontSize: 14 }}>{supplierName(detail, sid)}</b>
-                <Id>{detail.supplier_info[sid]?.email ?? sid}</Id>
-              </div>
-            ))}
-          </section>
+          <Fold
+            label="Recipients"
+            line={rfq.supplier_ids.map((sid) => supplierName(detail, sid)).join(", ")}
+            show="Show emails"
+            hide="Hide emails"
+            rows={rfq.supplier_ids.map((sid) => ({
+              key: sid,
+              left: <span style={{ fontWeight: 500 }}>{supplierName(detail, sid)}</span>,
+              right: <Id>{detail.supplier_info[sid]?.email ?? sid}</Id>,
+            }))}
+          />
           <RfqTerms detail={detail} now={now} />
           <section>
             <h2 className="qx-h3" style={{ marginBottom: 12 }}>Items</h2>

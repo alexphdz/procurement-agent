@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AgentField, Button, Card as Panel, Id, Select, Situation, Table, TextInput, useToast } from "../../design-system";
+import { ScreenLoading } from "../Loading";
+import { Button, Card as Panel, Id, Select, Situation, Table, TextInput, useToast } from "../../design-system";
 import * as api from "./api";
 import type { TeamMember } from "./api";
 
@@ -32,9 +33,7 @@ export function Team() {
 
   if (!team) {
     return (
-      <div style={{ flex: 1, display: "grid", placeItems: "center" }} role="status" aria-label="Loading">
-        <AgentField state="work" size="l" />
-      </div>
+      <ScreenLoading />
     );
   }
   const admin = team.is_admin;
@@ -134,7 +133,7 @@ function Invite({ onInvited }: { onInvited: () => void }) {
         <h2 className="qx-h3">Invite someone</h2>
         <span className="qx-meta">They get an email with a sign-in link: 15 minutes, single use.</span>
       </div>
-      <form style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr 160px auto", gap: 12, alignItems: "end" }} onSubmit={submit}>
+      <form className="qx-form4" style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr 160px auto", gap: 12, alignItems: "end" }} onSubmit={submit}>
         <TextInput label="Name" placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} />
         <TextInput label="Email" placeholder="name@company.com" type="email" value={email} onChange={(e) => setEmail(e.target.value)} error={error ?? undefined} />
         <Select label="Role" value={role} onChange={(e) => setRole(e.target.value as Role)} options={ROLES} />

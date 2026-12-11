@@ -175,7 +175,7 @@ describe("shell", () => {
 
   test("the top bar always shows the email mode and the copyable agent address", () => {
     render(<TopBar title="Cases" mode="demo" agentAddress="pa-alexis@quoly.app" offline="20:44" />);
-    expect(screen.getByText("Demo · suppliers simulated")).toBeInTheDocument();
+    expect(screen.getByText("Demo · simulated")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy the agent address pa-alexis@quoly.app" })).toBeInTheDocument();
     expect(screen.getByText(/Offline · last update 20:44/)).toBeInTheDocument();
   });

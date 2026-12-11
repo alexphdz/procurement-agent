@@ -154,9 +154,9 @@ def build(event: AuditEvent, store: CaseStore, config) -> tuple[str, str] | None
     if case is not None:
         title = case.purchase_request.items[0].description if case.purchase_request.items else ""
         subject = f"{case.case_id} · {title} — {message.split('. ')[0]}"[:180]
-        link = f"{app_base_url()}/app#/cases/{case.case_id}"
+        link = f"{app_base_url()}/ui/#/cases/{case.case_id}"
     else:
-        subject, link = f"Procurement agent — {message}"[:180], f"{app_base_url()}/app#/"
+        subject, link = f"Procurement agent — {message}"[:180], f"{app_base_url()}/ui/#/"
     text = (
         f"{message}\n\nOpen it: {link}\n\n"
         f"— Procurement agent ({config.company_name}). Decisions are taken in the app only.\n"

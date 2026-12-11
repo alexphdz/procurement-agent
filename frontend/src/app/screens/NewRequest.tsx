@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Button, DropZone, Id, LinkButton, Modal, Situation, TextArea, useToast } from "../../design-system";
+import { Button, DropZone, Id, LinkButton, Modal, Situation, TextArea, TextInput, useToast } from "../../design-system";
 import { getJob, sendRequest, type JobStatus } from "../api";
 import { caseHref } from "../cases";
 import { useBoard } from "../session";
@@ -28,6 +28,7 @@ interface DialogProps {
 export function NewRequestDialog({ address, onClose, onSent }: DialogProps) {
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
+  const [approvedBy, setApprovedBy] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -40,7 +41,7 @@ export function NewRequestDialog({ address, onClose, onSent }: DialogProps) {
     setSending(true);
     setError(null);
     try {
-      const { job_id } = await sendRequest({ text, file });
+      const { job_id } = await sendRequest({ text, file, approvedBy: approvedBy.trim() });
       onSent(job_id);
       onClose();
     } catch (err) {
@@ -83,6 +84,14 @@ export function NewRequestDialog({ address, onClose, onSent }: DialogProps) {
           setError(null);
         }}
         hint={file ? "The file is used; remove it to paste text instead." : undefined}
+      />
+      <TextInput
+        label="Approved by"
+        note="Optional"
+        placeholder="Name and role, e.g. Laura Méndez, sales manager"
+        value={approvedBy}
+        onChange={(e) => setApprovedBy(e.target.value)}
+        hint="Without it, the agent waits until the request shows who approved the purchase."
       />
       {error && (
         <span role="alert" style={{ whiteSpace: "normal" }}>

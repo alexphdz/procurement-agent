@@ -160,6 +160,7 @@ interface TableProps<Row> {
 /** Plain data table: hairlines, right-aligned tabular numbers, ink rule above the total. */
 export function Table<Row>({ columns, rows, rowKey, footer, caption, empty }: TableProps<Row>) {
   return (
+    <div className="qx-twrap">
     <table className="qx-t">
       {caption && <caption className="qx-sr">{caption}</caption>}
       <thead>
@@ -198,6 +199,7 @@ export function Table<Row>({ columns, rows, rowKey, footer, caption, empty }: Ta
         </tfoot>
       )}
     </table>
+    </div>
   );
 }
 

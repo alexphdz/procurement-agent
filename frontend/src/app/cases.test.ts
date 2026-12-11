@@ -1,5 +1,5 @@
 import { board, card } from "./fixtures";
-import { breakdown, changed, decisionFigures, deadlineWords, filterCases, home, rowFigure, situation, tick } from "./cases";
+import { breakdown, changed, decisionFigures, deadlineWords, filterCases, home, rowFigure, situation } from "./cases";
 
 const NOW = new Date(2026, 11, 10, 15);
 
@@ -13,10 +13,6 @@ describe("situation: exactly one per case, in priority order", () => {
     expect(situation(card({ column: "done", state: "PO_SENT" }))).toEqual({ kind: "done", word: "Closed · sent" });
     expect(situation(card({ column: "done", state: "RFQ_REJECTED" }))).toEqual({ kind: "off", word: "Closed · rejected" });
     expect(situation(card({ column: "done", state: "INTAKE_DONE" })).word).toBe("Closed · cancelled");
-  });
-
-  test("pipeline ticks follow the situation", () => {
-    expect([card({ action: "approve_po" }), card({ attention: true }), card({ busy: true }), card()].map(tick)).toEqual(["you", "chk", "work", "on"]);
   });
 });
 
@@ -51,10 +47,12 @@ describe("the Cases home", () => {
     expect(deadlineWords("2026-12-09", NOW)).toBe("passed");
   });
 
-  test("pipeline counts open cases per stage with one tick each", () => {
-    const quotes = view.pipeline.find((s) => s.key === "quotes")!;
-    expect(quotes).toMatchObject({ count: 2, ticks: ["on", "on"] });
-    expect(view.pipeline.find((s) => s.key === "rfq")!.ticks).toEqual(["you", "you"]);
+  test("pipeline counts open cases per stage and calls out only what needs you or a check", () => {
+    const stage = (key: string) => view.pipeline.find((s) => s.key === key)!;
+    expect(stage("quotes")).toMatchObject({ count: 2, needsYou: 0, toCheck: 0 });
+    expect(stage("rfq")).toMatchObject({ count: 2, needsYou: 2, toCheck: 0 });
+    expect(stage("comparison")).toMatchObject({ count: 1, needsYou: 0, toCheck: 1 });
+    expect(stage("request")).toMatchObject({ count: 1, needsYou: 0, toCheck: 0 }); // working shows above, not here
     expect(view.pipeline.map((s) => s.key)).not.toContain("done");
   });
 

@@ -1,5 +1,5 @@
 import { Logo } from "../design-system";
-import { Actions, Agent, Assistant, DataViz, Forms, Mail, Progress, Shell, States, Surfaces } from "./Components";
+import { Actions, Agent, Assistant, Thinking, DataViz, Forms, Mail, Progress, Shell, States, Surfaces } from "./Components";
 import { Colors, Icons, Logos, Scales, Typography } from "./Foundations";
 import { Overlays } from "./Overlays";
 
@@ -56,6 +56,7 @@ export function Catalog() {
           <Actions />
           <States />
           <Agent />
+          <Thinking />
           <Progress />
           <DataViz />
           <Surfaces />

@@ -255,6 +255,7 @@ def test_marking_the_requisition_approved_needs_evidence_and_unblocks_the_case(s
         (RequestEdit(items=[ItemEdit(item=1, quantity="-5")]), "quantity"),
         (RequestEdit(items=[ItemEdit(item=3, quantity="5")]), "item 3"),
         (RequestEdit(required_by="next week"), "date"),
+        (RequestEdit(delivery_site="Monterrey", approval_note="Alex"), "APPROVED"),
         (RequestEdit(), "Nothing to change"),
     ],
 )

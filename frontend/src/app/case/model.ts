@@ -108,7 +108,7 @@ export function checkNotes(detail: CaseDetail): string[] {
     notes.push("Review it. If it stands, invite suppliers again or tell the ones already invited.");
     return notes;
   }
-  notes.push(...(c.decision.reasons ?? []));
+  notes.push(...(c.decision.reasons ?? []).map(reasonText));
   if (c.agent_note) notes.push(c.agent_note);
   const failure = detail.timeline.filter((e) => e.problem).at(-1);
   if (failure && failure.detail && !notes.includes(failure.detail)) notes.push(`${failure.text}: ${failure.detail}`);
@@ -133,6 +133,23 @@ export function poSplit(detail: CaseDetail): Array<{ label: string; amount: numb
 }
 
 /** "Incoterm mismatch: quoted EXW Monterrey" from a QuoteIssue or a plain string. */
+const APPROVAL: Record<string, string> = {
+  UNKNOWN: "The request does not say who approved this purchase.",
+  PENDING: "The purchase is still waiting for approval on the requester's side.",
+  DRAFT: "The request is still a draft on the requester's side.",
+};
+
+/** The rules' reasons (rules/next_action.py) in the buyer's words. */
+export function reasonText(reason: string): string {
+  const approval = /^requisition approval is (\w+)$/.exec(reason);
+  if (approval) return APPROVAL[approval[1]] ?? `Approval: ${approval[1].toLowerCase()}.`;
+  const missing = /^missing: (.+)$/.exec(reason);
+  if (missing) return `Missing: ${missing[1].replace(/_/g, " ")}.`;
+  const gap = /^spec gap: (.+)$/.exec(reason);
+  if (gap) return `Unclear: ${gap[1]}`;
+  return reason;
+}
+
 export function issueText(issue: { flag: string; detail: string } | string): string {
   if (typeof issue === "string") return issue;
   const flag = issue.flag.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());

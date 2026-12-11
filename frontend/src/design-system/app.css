@@ -48,4 +48,46 @@ body { font-family: var(--font-sans); color: var(--ink); -webkit-font-smoothing:
 
 /* The assistant docks on the right; the screen stays visible and narrows beside it. */
 .qx-chatpanel { position: fixed; top: 0; right: 0; bottom: 0; width: 440px; max-width: 100vw; z-index: 30; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); }
-body.chat-open .qx-app .qx-body { right: 440px; }
+/* It docks beside the screen only when the screen keeps enough room; otherwise it floats over it. */
+@media (min-width: 1360px) { body.chat-open .qx-app .qx-body { right: 440px; } }
+@media (max-width: 1359px) { .qx-chatpanel { box-shadow: -16px 0 40px rgba(0, 0, 0, .12); } }
+
+/* Calm by default: only the agent actually working moves. */
+.qx-field--wait i.m { animation: none; }
+
+/* Responsive: screens adapt to the room the content really has (the rail and the assistant included). */
+.qx-app .qx-body { container-type: inline-size; }
+.qx-twrap { max-width: 100%; overflow-x: auto; }
+.qx-display { margin: 0; font: 400 48px/52px var(--font-serif); letter-spacing: -0.015em; }
+.qx-pipeline .q-fig, .qx-pipeline .qx-fig { line-height: 1; }
+/* Pipeline: number, name and, only when it applies, a note. Every stage keeps the same height; stages wrap whole. */
+.qx-pipeline { display: flex; flex-wrap: wrap; gap: 20px; }
+.qx-pipeline > a { flex: 1 1 150px; min-width: 150px; display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit; }
+.qx-pipeline > a.is-zero .qx-label { color: var(--muted); }
+.qx-pipeline .qx-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qx-pnote { min-height: 18px; font-size: 12px; line-height: 18px; white-space: nowrap; }
+.qx-pnote .you { color: var(--approval); font-weight: 500; }
+.qx-pnote .chk { color: var(--warning); font-weight: 500; }
+/* Term tiles (Deliver to, Incoterm, Payment…): never squeezed; they drop to the next row instead. */
+.qx-tiles { display: flex; flex-wrap: wrap; gap: 10px; }
+.qx-tiles > * { flex: 1 1 150px; min-width: 150px; }
+@container (max-width: 1040px) {
+  .qx-home { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto !important; }
+  .qx-home > * { grid-column: 1 / -1 !important; }
+  .qx-two { grid-template-columns: minmax(0, 1fr) !important; grid-auto-rows: auto; align-content: start; overflow: auto; }
+  .qx-top .qx-addr { display: none; }
+  .qx-two > div { overflow: visible !important; }
+  .qx-first { grid-template-columns: minmax(0, 1fr) !important; gap: 32px !important; padding: 28px 40px !important; }
+}
+@container (max-width: 640px) {
+  .qx-display { font-size: 36px; line-height: 40px; }
+  .qx-top { flex-wrap: wrap; height: auto; min-height: 64px; padding-top: 10px; padding-bottom: 10px; row-gap: 8px; }
+  .qx-body .qx-row:not(label) { flex-wrap: wrap; }
+  .qx-body [style*="grid-template-columns: repeat("]:not(.qx-home) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .qx-file { max-width: 100%; }
+  .qx-prow, .qx-orow { flex-wrap: wrap; row-gap: 6px; }
+  .qx-prow > span[style*="width: 190px"] { width: 100% !important; }
+  .qx-prow > .qx-grow { flex-basis: 100%; }
+  .qx-form4 { grid-template-columns: minmax(0, 1fr) !important; }
+  .qx-scroll, .qx-two, .qx-first { padding-left: 20px !important; padding-right: 20px !important; }
+}

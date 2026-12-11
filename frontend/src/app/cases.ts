@@ -1,5 +1,5 @@
 // What the buyer sees about a case, derived from the board (spec §3.3, §8). Pure functions.
-import { format, type SituationKind, type TickKind } from "../design-system";
+import { format, type SituationKind } from "../design-system";
 import type { Action, Board, Card, Column } from "./api";
 
 export const caseHref = (id: string) => `#/cases/${encodeURIComponent(id)}`;
@@ -25,14 +25,6 @@ export function situation(card: Card): { kind: SituationKind; word: string } {
 function agentWords(label: string | null): string {
   if (!label) return "Agent: working";
   return /^agent:/i.test(label) ? label : `Agent: ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
-}
-
-/** One pipeline tick per case. */
-export function tick(card: Card): TickKind {
-  if (card.action) return "you";
-  if (card.attention) return "chk";
-  if (card.busy) return "work";
-  return "on";
 }
 
 const ACTION_COUNT: Record<Action, [string, string]> = {
@@ -136,7 +128,8 @@ export interface Home {
   toCheck: Card[];
   waitingOnOthers: Card[];
   working: Array<{ key: string; title: string; detail: string; caseId?: string; since: string }>;
-  pipeline: Array<{ key: Column; label: string; count: number; ticks: TickKind[] }>;
+  /** Open cases per stage; only "needs you" and "to check" are called out (the agent's work shows above). */
+  pipeline: Array<{ key: Column; label: string; count: number; needsYou: number; toCheck: number }>;
   waitingSuppliers: { suppliers: number; cases: number; nextDeadline: string | null };
   empty: boolean;
 }
@@ -165,7 +158,12 @@ export function home(board: Board): Home {
     working,
     pipeline: STAGES.filter((s) => s.key !== "done").map((stage) => {
       const cards = open.filter((c) => c.column === stage.key);
-      return { ...stage, count: cards.length, ticks: cards.map(tick) };
+      return {
+        ...stage,
+        count: cards.length,
+        needsYou: cards.filter((c) => c.action).length,
+        toCheck: cards.filter((c) => !c.action && c.attention).length,
+      };
     }),
     waitingSuppliers: {
       suppliers: receiving.reduce((n, c) => n + Math.max(0, (c.quotes?.invited ?? 0) - (c.quotes?.received ?? 0)), 0),

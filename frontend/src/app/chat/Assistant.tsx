@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
-  AgentField, Amount, Button, Checkbox, FileChip, Flag, Icon, IconButton, Id, KeyValue, Situation, TextArea, format, useToast,
+  AgentOrb, Amount, Button, Checkbox, FileChip, Flag, Icon, IconButton, Id, KeyValue, Logo, Situation, TextArea, format, useToast,
   type ProposalStatus,
 } from "../../design-system";
 import { api, ApiError, post } from "../api";
@@ -28,7 +28,9 @@ export interface ChatMessage {
   proposal: Proposal | null;
 }
 
-const getChat = () => api<{ messages: ChatMessage[]; thinking: boolean }>("/api/chat");
+const getChat = (focus: string | null) =>
+  api<{ messages: ChatMessage[]; thinking: boolean }>(`/api/chat${focus ? `?focus=${encodeURIComponent(focus)}` : ""}`);
+const startOver = (focus: string | null) => post("/api/chat/new", { focus });
 const sendChat = (text: string, focus: string | null) => post("/api/chat", { text, focus });
 const confirm = (id: string, decided: Record<string, string>) => post(`/api/chat/proposals/${id}/confirm`, decided);
 const cancel = (id: string) => post(`/api/chat/proposals/${id}/cancel`);
@@ -75,13 +77,18 @@ export function Assistant({ caseId, onClose }: AssistantProps) {
   // A new screen resets the focus to its case (§14.1).
   useEffect(() => setAllCases(false), [caseId]);
 
+  // One conversation per case, and one about all cases: talk about one never leaks into another.
   const load = useCallback(async () => {
     try {
-      setData(await getChat());
+      setData(await getChat(focus));
     } catch {
       // offline: the frame says so
     }
-  }, []);
+  }, [focus]);
+  useEffect(() => {
+    setData(null);
+    setRefused(null);
+  }, [focus]);
   useEffect(() => {
     load();
     const timer = setInterval(load, 2000);
@@ -107,6 +114,16 @@ export function Assistant({ caseId, onClose }: AssistantProps) {
     }
   };
 
+  const newConversation = async () => {
+    try {
+      await startOver(focus);
+      setRefused(null);
+      load();
+    } catch (error) {
+      toast.show(error instanceof Error ? error.message : "Could not start over.", { kind: "err" });
+    }
+  };
+
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -119,7 +136,14 @@ export function Assistant({ caseId, onClose }: AssistantProps) {
       <header className="qx-col" style={{ padding: "18px 20px 14px", borderBottom: "1px solid var(--border)", gap: 8 }}>
         <div className="qx-row qx-between">
           <h2 className="qx-h3">Assistant</h2>
-          <IconButton icon="x" label="Close the assistant" onClick={onClose} style={{ width: 32, height: 32 }} />
+          <span className="qx-row" style={{ gap: 4 }}>
+            {count > 0 && (
+              <button type="button" className="qx-linkish" style={{ fontSize: 13, marginRight: 8 }} onClick={newConversation} disabled={data?.thinking}>
+                New conversation
+              </button>
+            )}
+            <IconButton icon="x" label="Close the assistant" onClick={onClose} style={{ width: 32, height: 32 }} />
+          </span>
         </div>
         <div className="qx-row qx-between">
           <span className="qx-meta" style={{ fontSize: 13 }}>
@@ -142,10 +166,10 @@ export function Assistant({ caseId, onClose }: AssistantProps) {
         {data && data.messages.length === 0 && !data.thinking && <Empty onAsk={send} />}
         {data?.messages.map((m) => <Message key={m.id} message={m} refresh={load} />)}
         {data?.thinking && (
-          <div className="qx-row" style={{ gap: 10 }} role="status">
-            <AgentField state="work" size={4} />
+          <span className="qx-row" style={{ gap: 10 }} role="status">
+            <AgentOrb size="xs" />
             <span className="qx-meta" style={{ fontSize: 13 }}>The agent is thinking…</span>
-          </div>
+          </span>
         )}
         {refused && (
           <span style={{ alignSelf: "flex-end" }}>
@@ -184,8 +208,7 @@ export function Assistant({ caseId, onClose }: AssistantProps) {
 function Empty({ onAsk }: { onAsk: (q: string) => void }) {
   return (
     <div className="qx-col" style={{ gap: 12, marginTop: "auto" }}>
-      <AgentField state="wait" size="l" />
-      <span className="qx-h2">Ask about your cases</span>
+      <span className="qx-h3">Ask about your cases</span>
       <span className="qx-meta" style={{ fontSize: 13 }}>
         Actions are prepared as cards. Nothing changes until you confirm, and the assistant never approves or sends.
       </span>
@@ -207,7 +230,7 @@ function Message({ message: m, refresh }: { message: ChatMessage; refresh: () =>
     return (
       <div className="qx-col" style={{ gap: 4, alignItems: "flex-end" }}>
         <div className="qx-bub">{m.text}</div>
-        <span className="qx-age">{time} · {m.focus ?? "all cases"}</span>
+        <span className="qx-age">{time}</span>
       </div>
     );
   }
@@ -226,7 +249,7 @@ function Message({ message: m, refresh }: { message: ChatMessage; refresh: () =>
   return (
     <div className="qx-ans">
       <span className="qx-row" style={{ gap: 8 }}>
-        <AgentField state="done" size={3} />
+        <Logo kind="symbol" size={16} decorative />
         <span className="qx-age">Agent · {time}</span>
       </span>
       <span style={{ whiteSpace: "pre-wrap" }}>

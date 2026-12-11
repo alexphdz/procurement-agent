@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  AgentField, Amount, Answer, AppShell, Big, Bubble, Button, Card, Checkbox, CompareBars, DropZone, Figure,
+  AgentField, AgentOrb, Amount, Answer, Blink, LoadLine, Skeleton, AppShell, Big, Bubble, Button, Card, Checkbox, CompareBars, DropZone, Figure,
   FileChip, Flag, Gauge, IconButton, Id, KeyValue, LinkButton, MailPreview, Missing, Notes, PanelRow,
   PipelineTicks, Pill, PlainText, ProgressSteps, ProposalCard, Rail, Readout, Seg, Select, Situation, StateMark,
   StepLabels, Table, Tabs, TextArea, TextInput, TickBar, Tile, Timeline, TopBar, UnderlineField, format,
@@ -118,7 +118,7 @@ export function States() {
 
 export function Agent() {
   return (
-    <Group id="agent" title="AgentField" note="The agent's presence: 32 dots in ink, always beside a sentence. Never on a dark plate.">
+    <Group id="agent" title="AgentField" note="The status of a case only: 32 dots in ink, always beside a sentence. Never for loading, never on a dark plate.">
       <Specimens min={200}>
         {(
           [
@@ -138,6 +138,42 @@ export function Agent() {
             <AgentField state="work" />
             <span>Drafting the RFQ</span>
           </div>
+        </Specimen>
+      </Specimens>
+    </Group>
+  );
+}
+
+export function Thinking() {
+  return (
+    <Group id="loading" title="AgentOrb and loading" note="The orb is QUOMP thinking; the loaders are everything else that waits. Never swap them with AgentField. Always with words beside them.">
+      <Specimens min={220}>
+        <Specimen label="Orb · thinking, in the conversation (xs)">
+          <div className="qx-row" style={{ gap: 10 }}>
+            <AgentOrb size="xs" />
+            <span className="qx-meta">The agent is thinking…</span>
+          </div>
+        </Specimen>
+        <Specimen label="Orb · idle (m)">
+          <AgentOrb state="idle" />
+        </Specimen>
+        <Specimen label="Blink · a short wait beside a word">
+          <div className="qx-row" style={{ gap: 10 }}>
+            <Blink />
+            <span>Looking for active suppliers</span>
+          </div>
+        </Specimen>
+        <Specimen label="Dots · a busy button">
+          <Button variant="ink" busy>Giving it to the agent…</Button>
+        </Specimen>
+        <Specimen label="Line · a region loading">
+          <div className="qx-col" style={{ gap: 10 }}>
+            <span className="qx-meta">Loading</span>
+            <LoadLine label="Loading" />
+          </div>
+        </Specimen>
+        <Specimen label="Skeleton · content not there yet">
+          <Skeleton lines={4} />
         </Specimen>
       </Specimens>
     </Group>

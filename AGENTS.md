@@ -21,7 +21,7 @@ as part of closing it, not as a separate step.
 
 ## Commands
 - Install: `uv sync`
-- Build:   n/a (Python); official UI: `npm --prefix frontend install && npm --prefix frontend run build` (served at `/ui`)
+- Build:   n/a (Python); buyer UI: `npm --prefix frontend install && npm --prefix frontend run build` (served at `/ui`; `procure serve` needs it)
 - Test:    `uv run pytest`   # must pass before any commit
 - UI test: `npm --prefix frontend test` and `npm --prefix frontend run typecheck` (when `frontend/` changed)
 - Lint:    `uv run ruff check .`

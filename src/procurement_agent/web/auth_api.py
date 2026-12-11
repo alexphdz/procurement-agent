@@ -21,7 +21,6 @@ PUBLIC_API = "/api/auth/"
 
 class LinkRequest(BaseModel):
     email: str
-    ui: bool = False  # asked from the official UI (/ui): the link lands there
 
 
 class Switch(BaseModel):
@@ -122,12 +121,12 @@ def install_auth(
 
     @router.post("/api/auth/request-link")
     def request_link(body: LinkRequest) -> dict[str, str]:
-        auth.request_login_link(body.email, get_accounts(), datetime.now(UTC), sender(), ui=body.ui)
+        auth.request_login_link(body.email, get_accounts(), datetime.now(UTC), sender())
         return {"status": "If this address has access, we sent you a sign-in link."}
 
     @router.get("/auth/verify", include_in_schema=False)
-    def verify(token: str, request: Request, ui: int = 0) -> RedirectResponse:
-        home = "/ui/#/" if ui else "/app#/"
+    def verify(token: str, request: Request) -> RedirectResponse:
+        home = "/ui/#/"
         signed = auth.sign_in(token, get_accounts(), datetime.now(UTC))
         if signed is None:
             return RedirectResponse(f"{home}login?expired=1", status_code=303)

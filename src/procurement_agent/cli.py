@@ -459,7 +459,7 @@ def cmd_serve(args: argparse.Namespace) -> None:
 
     from procurement_agent.server import INBOUND_PATH
 
-    print(f"Buyer app: http://localhost:{args.port}/app")
+    print(f"Buyer app: http://localhost:{args.port}/ui/")
     print(f"Webhook:   http://{args.host}:{args.port}{INBOUND_PATH}")
     print(
         f"Real email: expose it with `ngrok http {args.port}` and use "

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { AgentField, AppShell, Rail, TopBar, format, useToast, type Section } from "../design-system";
+import { LoadLine, AppShell, Rail, TopBar, format, useToast, type Section } from "../design-system";
 import { switchCompany } from "./api";
 import { useAssistant } from "./chat/context";
 import { href } from "./route";
@@ -74,8 +74,10 @@ export function Frame({ section, title, subtitle, actions, back, aside, onNewReq
       {switching ? (
         <div style={{ flex: 1, display: "grid", placeItems: "center" }}>
           <div className="qx-col" style={{ gap: 20, alignItems: "center" }} role="status">
-            <AgentField state="work" size="l" />
             <span className="qx-h2">Switching to {switching}</span>
+            <span style={{ width: 220 }}>
+              <LoadLine label={`Switching to ${switching}`} />
+            </span>
             <span className="qx-meta" style={{ fontSize: 13 }}>Cases, suppliers, history, team and chat all change.</span>
           </div>
         </div>

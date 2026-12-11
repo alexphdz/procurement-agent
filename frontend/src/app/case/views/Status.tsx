@@ -18,7 +18,6 @@ export function Working({ detail }: ViewProps) {
   return (
     <OneColumn>
       <Headline
-        agent="work"
         title={detail.card.status}
         lede="Usually under a minute. Decisions and other actions come back when it finishes. This screen updates by itself."
       />
@@ -33,7 +32,6 @@ export function QuestionsSent({ detail, now, open }: ViewProps) {
   return (
     <OneColumn>
       <Headline
-        agent="wait"
         title="Waiting for the requester’s answer"
         lede={
           <>
@@ -71,12 +69,12 @@ export function Check({ detail, now, open }: ViewProps) {
   const flag = followUps.length ? "Check · follow-up to review" : FLAG[state] ?? (failed ? "Check · agent failure" : "Check");
   const body = (
     <>
-      <Headline agent="fail" flag={flag} title={detail.card.status} notes={checkNotes(detail)} />
+      <Headline flag={flag} title={detail.card.status} notes={checkNotes(detail)} />
       <ActionBar
         note={
           detail.can_correct
             ? state === "INTAKE_DONE" && detail.case.decision.action === "HOLD_FOR_APPROVAL"
-              ? "Marking it approved needs who approved it and how."
+              ? "Add who approved it and the agent continues."
               : "Paste the answer or attach a corrected file."
             : detail.can_invite
               ? "Inviting reopens reception. Adding a quote redoes the comparison."
@@ -143,9 +141,9 @@ export function Closed({ detail, now, openRecord }: ViewProps) {
   const poFiles = detail.files.filter((f) => /^PO-/i.test(f));
   return (
     <OneColumn>
-      <Headline agent="done" title={c.state === "PO_SENT" && po ? `PO sent to ${po.supplier_name}` : detail.card.status} lede={lede} />
+      <Headline title={c.state === "PO_SENT" && po ? `PO sent to ${po.supplier_name}` : detail.card.status} lede={lede} />
       {c.state === "PO_SENT" && po && (
-        <section style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10 }}>
+        <section className="qx-tiles">
           <Tile label="Total" value={format.money(po.total, po.currency)} />
           <Tile label="Deliver to" value={po.delivery_site} note={`required ${format.day(po.required_by, now)}`} />
           <Tile label="Terms" value={[po.incoterm, po.payment_terms].filter(Boolean).join(" · ") || "—"} />

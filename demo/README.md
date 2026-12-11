@@ -1,5 +1,7 @@
 # Demo walkthrough
 
+Testing from the buyer UI instead? Copy requests from `test-cases.md`.
+
 Fictitious purchase requests to try the flow step by step with the `procure` CLI.
 One request per possible intake action. Content is in Spanish or English on purpose.
 

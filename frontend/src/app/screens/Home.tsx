@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  AgentField, Big, Button, Card as Panel, Figure, Flag, Id, LinkButton, PanelRow, PipelineTicks, Seg, Situation, format,
+  AgentField, Big, Button, Card as Panel, Figure, Flag, Id, LinkButton, PanelRow, Seg, Situation, format,
 } from "../../design-system";
 import type { Board, Card } from "../api";
 import { breakdown, caseHref, deadlineWords, decisionButton, decisionFigures, home, rowFigure, situation, type Home as HomeView } from "../cases";
@@ -31,7 +31,7 @@ export function Home({ board, onNewRequest, now = new Date() }: HomeProps) {
   const waiting = view.decisions.length > 0;
   return (
     <div className="qx-scroll" style={{ padding: "28px 40px" }}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridTemplateRows: "minmax(268px, auto) auto auto", gap: "24px 32px" }}>
+      <div className="qx-home" style={{ display: "grid", gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridTemplateRows: "minmax(220px, auto) auto auto", gap: "24px 32px" }}>
         {waiting ? (
           <>
             <NeedsYou view={view} />
@@ -112,8 +112,7 @@ function NextUp({ card, now }: { card: Card; now: Date }) {
 function NothingWaiting() {
   return (
     <section style={{ ...sectionStyle, gridColumn: "span 9", justifyContent: "center", gap: 20 }}>
-      <AgentField state="done" size="l" />
-      <h1 style={{ margin: 0, font: "400 64px/68px var(--font-serif)", letterSpacing: "-0.015em" }}>
+      <h1 className="qx-display">
         Nothing waiting for you. <em>The agent is on it.</em>
       </h1>
     </section>
@@ -129,9 +128,11 @@ function Working({ view, now }: { view: HomeView; now: Date }) {
         <h2 className="qx-label" style={{ margin: 0 }}>{busy ? "QUOMP is working" : "QUOMP"}</h2>
         <span className="qx-meta">live</span>
       </div>
-      <div style={{ margin: "6px 0" }}>
-        <AgentField state={busy ? "work" : cases ? "wait" : "done"} size="l" />
-      </div>
+      {busy && (
+        <div style={{ margin: "6px 0" }}>
+          <AgentField state="work" size="l" />
+        </div>
+      )}
       {busy ? (
         <ul className="qx-list" style={{ gap: 10, fontSize: 13, lineHeight: "18px" }}>
           {view.working.map((w) => (
@@ -167,30 +168,28 @@ function Working({ view, now }: { view: HomeView; now: Date }) {
 
 function Pipeline({ view }: { view: HomeView }) {
   return (
-    <section
-      style={{ gridColumn: "span 12", display: "grid", gridTemplateColumns: "180px repeat(5, minmax(0, 1fr)) 120px", gap: 20, alignItems: "end", padding: "20px 0", borderTop: "1px solid var(--border)", borderBottom: "1px solid var(--border)" }}
-      aria-label="Pipeline"
-    >
-      <div className="qx-col" style={{ gap: 2 }}>
-        <span className="qx-h3">Pipeline</span>
-        <span className="qx-meta">{view.open.length} open · by stage</span>
+    <section style={{ gridColumn: "span 12", padding: "16px 0 20px", borderTop: "1px solid var(--border)", borderBottom: "1px solid var(--border)" }} aria-label="Pipeline">
+      <div className="qx-row qx-between" style={{ marginBottom: 14 }}>
+        <span className="qx-meta">
+          <b className="qx-h3" style={{ color: "var(--ink)" }}>Pipeline</b> · {view.open.length} open
+        </span>
+        <span className="qx-meta">
+          {view.done.length} done · <a href={href.cases("all")} style={{ color: "var(--ink)" }}>View all cases</a>
+        </span>
       </div>
-      {view.pipeline.map((stage) => (
-        <a key={stage.key} href={href.cases(stage.key)} className="qx-col" style={{ gap: 8, textDecoration: "none", minWidth: 0 }} aria-label={`${stage.label}: ${stage.count}`}>
-          <div className="qx-row" style={{ gap: 8, alignItems: "baseline" }}>
+      <div className="qx-pipeline">
+        {view.pipeline.map((stage) => (
+          <a key={stage.key} href={href.cases(stage.key)} aria-label={`${stage.label}: ${stage.count}`} className={stage.count ? undefined : "is-zero"}>
             <Figure muted={!stage.count}>{stage.count}</Figure>
             <span className="qx-label">{stage.label}</span>
-          </div>
-          {stage.count ? <PipelineTicks ticks={stage.ticks} /> : <PipelineTicks ticks={[]} />}
-        </a>
-      ))}
-      <a href={href.cases("all")} className="qx-col" style={{ gap: 8, textDecoration: "none", alignItems: "flex-end" }}>
-        <div className="qx-row" style={{ gap: 8, alignItems: "baseline" }}>
-          <Figure muted>{view.done.length}</Figure>
-          <span className="qx-label">Done</span>
-        </div>
-        <span className="qx-meta" style={{ textDecoration: "underline" }}>View all cases</span>
-      </a>
+            <span className="qx-pnote">
+              {stage.needsYou > 0 && <span className="you">{stage.needsYou} needs you</span>}
+              {stage.needsYou > 0 && stage.toCheck > 0 && " · "}
+              {stage.toCheck > 0 && <span className="chk">{stage.toCheck} to check</span>}
+            </span>
+          </a>
+        ))}
+      </div>
     </section>
   );
 }
@@ -277,10 +276,9 @@ function ToCheck({ cards, now }: { cards: Card[]; now: Date }) {
 /** HOME-03: no cases yet. How to start. */
 function FirstUse({ address, onNewRequest }: { address: string; onNewRequest: () => void }) {
   return (
-    <div className="qx-scroll" style={{ padding: "28px 80px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 80, alignItems: "center" }}>
+    <div className="qx-scroll qx-first" style={{ padding: "28px 80px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 80, alignItems: "center" }}>
       <div className="qx-col" style={{ gap: 24 }}>
-        <AgentField state="wait" size="l" />
-        <h1 style={{ margin: 0, font: "400 64px/68px var(--font-serif)", letterSpacing: "-0.015em" }}>
+        <h1 className="qx-display">
           No cases yet. <em>Send the first request.</em>
         </h1>
         <p className="qx-lede" style={{ maxWidth: 520 }}>

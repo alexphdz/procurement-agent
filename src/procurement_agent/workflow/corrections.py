@@ -74,6 +74,8 @@ def check_correction(case: Case, edit: RequestEdit):
     if edit.resolved_gaps and not any(c.field == "specifications" for c in wanted):
         raise RfqError("Write the answer in the item specifications to mark a gap as answered")
     note = (edit.approval_note or "").strip()
+    if note and (edit.requisition_approval or "").strip().upper() != "APPROVED":
+        raise RfqError("An approval note goes with marking the requisition APPROVED")
     if (edit.requisition_approval or "").strip().upper() == "APPROVED" and not note:
         raise RfqError(
             "Marking the requisition APPROVED needs a note with the evidence "

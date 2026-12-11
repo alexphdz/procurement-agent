@@ -1,9 +1,9 @@
 import { useState } from "react";
 import {
-  AgentField, Amount, Button, CompareBars, FileChip, Figure, Id, LinkButton, MailPreview, Missing, Notes, Seg, Situation, Table,
+  Amount, Logo, Button, CompareBars, FileChip, Figure, Id, LinkButton, MailPreview, Missing, Notes, Seg, Situation, Table,
   TextArea, Tile, format,
 } from "../../../design-system";
-import { ActionBar, TwoColumns, useAction } from "../parts";
+import { ActionBar, Fold, TwoColumns, useAction } from "../parts";
 import { currentPo, currentRfq, issueText, lastChange, poSplit, replies, type ReplyKind } from "../model";
 import * as actions from "../api";
 import type { ComparisonRow } from "../types";
@@ -32,9 +32,6 @@ export function Quotes({ detail, now, open }: ViewProps) {
         <>
           <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "16px 32px", alignItems: "end" }}>
             <div className="qx-col" style={{ gap: 8 }}>
-              <div style={{ marginBottom: 8 }}>
-                <AgentField state="wait" />
-              </div>
               <span className="qx-label">Waiting for quotes</span>
               <h1 className="qx-h1" style={{ fontSize: 36, lineHeight: "42px" }}>
                 {received ? `${received} of ${rows.length} suppliers replied` : "No replies yet"}
@@ -107,7 +104,6 @@ function VsHistory({ row }: { row: ComparisonRow }) {
   return (
     <>
       <span className={`${cls} qx-num`}>{format.vsMedian(h.vs_median_pct)}</span>
-      {h.vs_last_pct != null && <span className="qx-meta" style={{ display: "block" }}>{format.signedPct(h.vs_last_pct)} vs last</span>}
     </>
   );
 }
@@ -133,113 +129,120 @@ export function Choose({ detail, now, refresh, open }: ViewProps) {
       sideWidth={400}
       main={
         <>
-          <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "16px 32px", alignItems: "end" }}>
+          <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "20px 32px", alignItems: "end" }}>
             <div className="qx-col" style={{ gap: 8 }}>
               <span className="qx-label">
-                Comparison · {cmp.status.toLowerCase()} · price {Math.round(cmp.weights.price * 100)}% · lead time {Math.round(cmp.weights.lead_time * 100)}%
+                Best of {format.plural(replies, "reply", "replies")}, {ranked.length} comparable · price {Math.round(cmp.weights.price * 100)}% · lead time {Math.round(cmp.weights.lead_time * 100)}%
               </span>
-              <h1 className="qx-h1" style={{ fontSize: 36, lineHeight: "42px" }}>
-                {format.plural(replies, "reply", "replies")}, {ranked.length} comparable
-              </h1>
+              <h1 className="qx-h1" style={{ fontSize: 36, lineHeight: "42px" }}>{best.supplier_name}</h1>
+              <label className="qx-check" style={{ alignItems: "center", color: "var(--graphite)" }}>
+                <input
+                  type="radio"
+                  name="supplier"
+                  aria-label={`Choose ${best.supplier_name}`}
+                  checked={picked === best.supplier_id}
+                  onChange={() => setPicked(best.supplier_id)}
+                  style={{ width: 16, height: 16, accentColor: "var(--ink)" }}
+                />
+                <span>Rank 1 · recommended{picked !== best.supplier_id ? " · not selected" : ""}</span>
+              </label>
+              {best.warnings.map((w) => (
+                <span key={w.flag} className="qx-flag">{issueText(w)}</span>
+              ))}
             </div>
             <div className="qx-col" style={{ gap: 6, alignItems: "flex-end", textAlign: "right" }}>
-              <span className="qx-label">Best total · {best.supplier_name}</span>
-              <Amount value={format.money(best.total)} unit={best.currency ?? cmp.currency} size={56} />
+              <span className="qx-label">{best.extra_costs ? `Total, incl. extra ${format.money(best.extra_costs)}` : "Total"}</span>
+              <Amount value={format.money(best.total)} unit={best.currency ?? cmp.currency} size={72} />
+            </div>
+            <div className="qx-row" style={{ gridColumn: "1 / -1", gap: 40 }}>
+              <div className="qx-col" style={{ gap: 0 }}>
+                <Figure>{format.leadTime(best.lead_time_days)}</Figure>
+                <span className="qx-meta">lead time · {best.on_time === false ? "late" : best.on_time ? "on time" : "date unknown"}</span>
+              </div>
+              <div className="qx-col" style={{ gap: 0 }}>
+                <Figure>{format.score(best.score)}</Figure>
+                <span className="qx-meta">score</span>
+              </div>
+              {best.history[0]?.vs_median_pct != null && (
+                <div className="qx-col" style={{ gap: 0 }}>
+                  <span className={`qx-fig ${best.history[0].vs_median_pct <= -2 ? "qx-down" : best.history[0].vs_median_pct >= 5 ? "qx-up" : ""}`}>{format.signedPct(best.history[0].vs_median_pct)}</span>
+                  <span className="qx-meta">vs median of past purchases</span>
+                </div>
+              )}
             </div>
           </section>
-          <div style={{ overflowX: "auto" }}>
-            <table className="qx-t" style={{ width: "100%" }}>
-              <caption className="qx-sr">Comparison</caption>
-              <thead>
-                <tr>
-                  <th style={{ width: "4%" }} />
-                  <th style={{ width: "9%" }}>Rank</th>
-                  <th style={{ width: "29%" }}>Supplier</th>
-                  <th className="r" style={{ width: "15%", textAlign: "right" }}>Total {cmp.currency}</th>
-                  <th className="r" style={{ width: "11%", textAlign: "right" }}>Lead time</th>
-                  <th style={{ width: "15%" }}>Score</th>
-                  <th style={{ width: "17%" }}>Vs past purchases</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ranked.map((r) => (
-                  <tr key={r.supplier_id} onClick={() => setPicked(r.supplier_id)} style={{ cursor: "pointer", background: r.supplier_id === picked ? "var(--accent-subtle)" : undefined }}>
-                    <td>
-                      <input
-                        type="radio"
-                        name="supplier"
-                        aria-label={`Choose ${r.supplier_name}`}
-                        checked={r.supplier_id === picked}
-                        onChange={() => setPicked(r.supplier_id)}
-                        style={{ width: 16, height: 16, accentColor: "var(--ink)" }}
-                      />
-                    </td>
-                    <td>
-                      <b className="qx-fig" style={{ fontSize: 22, color: r.rank === 1 ? undefined : "var(--muted)" }}>{r.rank}</b>
-                    </td>
-                    <td>
-                      <span className="k" style={{ color: "var(--ink)", fontWeight: 500 }}>{r.supplier_name}</span>
-                      {r.rank === 1 && <span className="qx-meta" style={{ display: "block" }}>Recommended</span>}
-                      {r.warnings.map((w) => (
-                        <span key={w.flag} className="qx-flag" style={{ display: "flex" }}>{issueText(w)}</span>
-                      ))}
-                    </td>
-                    <td className="r" style={{ textAlign: "right" }}>
-                      <span className="k" style={{ color: "var(--ink)", fontWeight: r.rank === 1 ? 500 : 400 }}>{format.money(r.total)}</span>
-                      <span className="qx-meta" style={{ display: "block" }}>{r.extra_costs ? `incl. extra ${format.money(r.extra_costs)}` : "no extra costs"}</span>
-                    </td>
-                    <td className="r" style={{ textAlign: "right" }}>
-                      {format.leadTime(r.lead_time_days)}
-                      {r.on_time === false ? (
-                        <span className="qx-flag" style={{ display: "flex", justifyContent: "flex-end" }}>Late</span>
-                      ) : (
-                        <span className="qx-meta" style={{ display: "block" }}>{r.on_time ? "on time" : "unknown"}</span>
-                      )}
-                    </td>
-                    <td>
-                      <span className="qx-row" style={{ gap: 8 }}>
-                        <span className={`qx-cmp__bar${r.rank === 1 ? " best" : ""}`} style={{ width: 70, display: "inline-block" }}>
-                          <i style={{ ["--w" as string]: `${(r.score ?? 0) * 100}%` }} />
-                        </span>
-                        <b className="qx-num" style={{ fontWeight: 500 }}>{format.score(r.score)}</b>
-                      </span>
-                    </td>
-                    <td>
-                      <VsHistory row={r} />
-                    </td>
-                  </tr>
-                ))}
-                {others.map((r) => (
-                  <tr key={r.supplier_id}>
-                    <td />
-                    <td>
-                      <span className="qx-meta">Not comparable</span>
-                    </td>
-                    <td>
-                      {r.supplier_name}
-                      {r.reasons.map((w) => (
-                        <span key={w.flag} style={{ display: "flex", fontSize: 12 }}>
-                          <Situation kind={declined(r) ? "off" : "bad"}>{issueText(w)}</Situation>
-                        </span>
-                      ))}
-                    </td>
-                    <td className="r" style={{ textAlign: "right" }}>
-                      <span className="qx-meta">{r.total != null ? format.money(r.total, r.currency) : "—"}</span>
-                    </td>
-                    <td className="r" style={{ textAlign: "right" }}>
-                      {r.lead_time_days != null ? format.leadTime(r.lead_time_days) : <span className="qx-meta">—</span>}
-                    </td>
-                    <td>
-                      <span className="qx-meta">—</span>
-                    </td>
-                    <td>
-                      <span className="qx-meta">—</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {ranked.length > 1 && (
+            <section className="qx-col" style={{ gap: 10 }}>
+              <h2 className="qx-h3">Other quotes</h2>
+              <div className="qx-twrap">
+                <table className="qx-t" style={{ width: "100%" }}>
+                  <thead>
+                    <tr>
+                      <th style={{ width: "5%" }} />
+                      <th style={{ width: "8%" }}>Rank</th>
+                      <th style={{ width: "32%" }}>Supplier</th>
+                      <th className="r" style={{ width: "16%", textAlign: "right" }}>Total {cmp.currency}</th>
+                      <th className="r" style={{ width: "15%", textAlign: "right" }}>Lead time</th>
+                      <th className="r" style={{ width: "8%", textAlign: "right" }}>Score</th>
+                      <th className="r" style={{ width: "16%", textAlign: "right" }}>Vs past</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ranked.slice(1).map((r) => (
+                      <tr key={r.supplier_id} onClick={() => setPicked(r.supplier_id)} style={{ cursor: "pointer" }}>
+                        <td>
+                          <input
+                            type="radio"
+                            name="supplier"
+                            aria-label={`Choose ${r.supplier_name}`}
+                            checked={r.supplier_id === picked}
+                            onChange={() => setPicked(r.supplier_id)}
+                            style={{ width: 16, height: 16, accentColor: "var(--ink)" }}
+                          />
+                        </td>
+                        <td>
+                          <span className="qx-num" style={{ color: "var(--muted)" }}>{r.rank}</span>
+                        </td>
+                        <td>
+                          <span className="k" style={{ color: "var(--ink)", fontWeight: 500 }}>{r.supplier_name}</span>
+                          {r.warnings.map((w) => (
+                            <span key={w.flag} className="qx-meta" style={{ display: "block", fontWeight: 400 }}>
+                              <span className="qx-flag">{issueText(w)}</span>
+                            </span>
+                          ))}
+                        </td>
+                        <td className="r" style={{ textAlign: "right" }}>{format.money(r.total)}</td>
+                        <td className="r" style={{ textAlign: "right" }}>
+                          {format.leadTime(r.lead_time_days)} · {r.on_time === false ? <span className="qx-flag">Late</span> : r.on_time ? "on time" : "unknown"}
+                        </td>
+                        <td className="r" style={{ textAlign: "right" }}>{format.score(r.score)}</td>
+                        <td className="r" style={{ textAlign: "right" }}>
+                          <VsHistory row={r} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+          {others.length > 0 && (
+            <Fold
+              label="Not comparable"
+              line={`${format.plural(others.length, "reply", "replies")}, no rank and no choice`}
+              show="Show why"
+              hide="Hide"
+              rows={others.map((r) => ({
+                key: r.supplier_id,
+                left: <span>{r.supplier_name}</span>,
+                right: (
+                  <span style={{ fontWeight: 400, textAlign: "right" }}>
+                    <Situation kind={declined(r) ? "off" : "bad"}>{r.reasons.map(issueText).join(" · ") || "Not comparable"}</Situation>
+                  </span>
+                ),
+              }))}
+            />
+          )}
           <ActionBar note="Either one redoes the comparison.">
             {detail.can_add_quote && <Button onClick={() => open("addQuote")}>Add a quote</Button>}
             {detail.can_invite && <Button onClick={() => open("invite")}>Invite more suppliers</Button>}
@@ -357,14 +360,16 @@ export function ApprovePo({ detail, now, refresh, open }: ViewProps) {
               <span className="qx-label">You asked for changes · {format.day(change.at, now)} · {format.time(change.at)}</span>
               <span>“{change.comment}”</span>
               {change.note && (
-                <span className="qx-row" style={{ gap: 10, alignItems: "flex-start" }}>
-                  <AgentField state="done" />
+                <span className="qx-row" style={{ gap: 10, alignItems: "flex-start", color: "var(--graphite)", flexWrap: "nowrap" }}>
+                  <span style={{ flex: "none" }}>
+                    <Logo kind="symbol" size={20} decorative />
+                  </span>
                   <span>{change.note}</span>
                 </span>
               )}
             </section>
           )}
-          <section aria-label="Commercial terms" style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 10 }}>
+          <section aria-label="Commercial terms" className="qx-tiles">
             <Tile label="Deliver to" value={po.delivery_site} note={`required ${format.day(po.required_by, now)}`} />
             <Tile label="Incoterm" value={po.incoterm ?? "—"} />
             <Tile label="Payment" value={po.payment_terms ?? "—"} />

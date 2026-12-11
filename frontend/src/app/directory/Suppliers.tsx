@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ScreenLoading } from "../Loading";
 import {
-  AgentField, Button, Checkbox, Figure, Icon, IconButton, Id, LinkButton, Modal, Missing, Situation, Table, TextInput,
+  Button, Checkbox, Figure, Icon, IconButton, Id, LinkButton, Modal, Missing, Situation, Table, TextInput,
   format, useToast,
 } from "../../design-system";
 import * as api from "./api";
@@ -50,9 +51,7 @@ export function Suppliers() {
   const shown = useMemo(() => (data ? filterSuppliers(data.suppliers, query, category) : []), [data, query, category]);
   if (!data) {
     return (
-      <div style={{ flex: 1, display: "grid", placeItems: "center" }} role="status" aria-label="Loading">
-        <AgentField state="work" size="l" />
-      </div>
+      <ScreenLoading />
     );
   }
   const active = data.suppliers.filter((s) => s.active).length;
@@ -74,8 +73,7 @@ export function Suppliers() {
       {data.suppliers.length === 0 ? (
         <div style={{ flex: 1, display: "grid", placeItems: "center" }}>
           <div className="qx-col" style={{ gap: 16, maxWidth: 600 }}>
-            <AgentField state="wait" size="l" />
-            <h1 style={{ margin: 0, font: "400 52px/56px var(--font-serif)" }}>
+            <h1 className="qx-display">
               No suppliers <em>yet.</em>
             </h1>
             <p className="qx-lede">The agent chooses who to invite from this list. Import your suppliers from Excel or CSV to start.</p>

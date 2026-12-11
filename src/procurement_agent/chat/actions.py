@@ -159,9 +159,11 @@ def run_proposal(
 ) -> None:
     """Run a confirmed proposal (background job) and post the result in the chat."""
     from procurement_agent.chat.decisions import execute_decision
+    from procurement_agent.chat.store import RECENT, focus_of
     from procurement_agent.web.views import status
 
     proposal = chat.proposal(proposal_id)
+    focus = focus_of(chat.messages(RECENT), proposal_id)
     try:
         if proposal.kind == "decision":
             execute_decision(proposal, by, store, config, llm)
@@ -169,12 +171,14 @@ def run_proposal(
             _execute(proposal, by, store, config, llm, today)
     except Exception as error:  # reported to the buyer, never lost
         chat.set_status(proposal_id, ProposalStatus.FAILED, str(error))
-        chat.add("system", f"✗ {proposal.case_id}: could not finish — {str(error)[:300]}")
+        chat.add(
+            "system", f"✗ {proposal.case_id}: could not finish — {str(error)[:300]}", focus=focus
+        )
         return
     case = store.load(proposal.case_id)
     text, _ = status(case, today)
     chat.set_status(proposal_id, ProposalStatus.DONE, text)
-    chat.add("system", f"✓ {proposal.case_id}: {text}")
+    chat.add("system", f"✓ {proposal.case_id}: {text}", focus=focus)
 
 
 def _execute(proposal: Proposal, by: str, store, config, llm, today) -> None:
