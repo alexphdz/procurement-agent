@@ -51,3 +51,19 @@ export function useRoute(): Route {
   }, []);
   return route;
 }
+
+const TITLES: Record<Exclude<Route["page"], "case" | "cases">, string> = {
+  login: "Sign in",
+  home: "Cases",
+  suppliers: "Suppliers",
+  history: "Purchase history",
+  team: "Team",
+  "design-system": "Design system",
+};
+
+/** The browser tab: "PR-26-9302 · QUOMP", "Suppliers · QUOMP", "Sign in · QUOMP". */
+export function pageTitle(route: Route, signedIn: boolean): string {
+  if (!signedIn && route.page !== "design-system") return "Sign in · QUOMP";
+  const name = route.page === "case" ? route.id : route.page === "cases" ? "All cases" : TITLES[route.page];
+  return `${name} · QUOMP`;
+}

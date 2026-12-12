@@ -64,7 +64,7 @@ export function Quotes({ detail, now, open }: ViewProps) {
               { key: "v", header: `Total ${rfq.currency}`, numeric: true, width: "18%", cell: (r) => format.money(r.total) },
             ]}
           />
-          <ActionBar note={received ? undefined : "Nothing to compare yet."}>
+          <ActionBar note={received ? undefined : "No quotes yet. Suppliers usually take a few days."}>
             {detail.can_add_quote && <Button onClick={() => open("addQuote")}>Add a quote</Button>}
             {detail.can_invite && <Button onClick={() => open("invite")}>Invite more suppliers</Button>}
             {detail.can_close_reception && (
@@ -79,17 +79,16 @@ export function Quotes({ detail, now, open }: ViewProps) {
         <section className="qx-card qx-col" style={{ padding: "20px 22px", gap: 14 }}>
           <div className="qx-row qx-between">
             <h2 className="qx-h3">{comparable.length ? "Comparison · draft" : "Comparison"}</h2>
-            {comparable.length > 0 && <span className="qx-meta">updates with each quote</span>}
           </div>
           {comparable.length ? (
             <>
               <CompareBars rows={comparable.map((r, i) => ({ name: r.supplier_name, figure: format.money(r.total), percent: ((r.total ?? 0) / max) * 100, best: i === 0 }))} />
               <span className="qx-meta">
-                You can choose once reception closes: when all {rows.length} reply, on {format.day(rfq.response_deadline, now)}, or if you close it now.
+                You’ll choose once all {rows.length} reply or on {format.day(rfq.response_deadline, now)}. Seen enough? Close reception now.
               </span>
             </>
           ) : (
-            <span className="qx-meta">It starts with the first valid quote.</span>
+            <span className="qx-meta">It shows up with the first quote.</span>
           )}
         </section>
       }
@@ -243,7 +242,7 @@ export function Choose({ detail, now, refresh, open }: ViewProps) {
               }))}
             />
           )}
-          <ActionBar note="Either one redoes the comparison.">
+          <ActionBar>
             {detail.can_add_quote && <Button onClick={() => open("addQuote")}>Add a quote</Button>}
             {detail.can_invite && <Button onClick={() => open("invite")}>Invite more suppliers</Button>}
           </ActionBar>
@@ -288,7 +287,7 @@ export function Choose({ detail, now, refresh, open }: ViewProps) {
                 label={`Why ${choice.supplier_name} instead of #1?`}
                 note="Required"
                 placeholder="For example: production confirmed the date can move."
-                hint="Recorded with your name on the case."
+                hint="A short reason helps your team later."
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
@@ -296,7 +295,7 @@ export function Choose({ detail, now, refresh, open }: ViewProps) {
             {ranked.length < detail.min_quotes && (
               <Notes
                 heading="Minimum not reached"
-                notes={[{ title: `${ranked.length} of ${detail.min_quotes}.`, text: `The company asks for at least ${detail.min_quotes} comparable quotes. You can still choose, or invite more suppliers.` }]}
+                notes={[{ title: `${ranked.length} of ${detail.min_quotes}.`, text: `Your company aims for ${detail.min_quotes} comparable quotes. Choose now, or invite more suppliers for a fuller picture.` }]}
               />
             )}
             <Button
@@ -308,7 +307,6 @@ export function Choose({ detail, now, refresh, open }: ViewProps) {
             >
               Choose {choice.supplier_name} and draft the PO
             </Button>
-            <span className="qx-meta" style={{ textAlign: "center" }}>The agent drafts the PO. You approve it before anything is sent.</span>
           </section>
         </>
       }
@@ -379,7 +377,7 @@ export function ApprovePo({ detail, now, refresh, open }: ViewProps) {
           <section>
             <div className="qx-row qx-between" style={{ marginBottom: 12 }}>
               <h2 className="qx-h3">Lines</h2>
-              <span className="qx-meta">Prices and terms come from the chosen quote</span>
+              <span className="qx-meta">From the chosen quote</span>
             </div>
             <Table
               caption="Lines"
@@ -413,7 +411,7 @@ export function ApprovePo({ detail, now, refresh, open }: ViewProps) {
                 Draft PO ({f})
               </LinkButton>
             ))}
-            <span className="qx-meta">draft PO · attached on send</span>
+            <span className="qx-meta">PO draft · attached</span>
           </div>
           {changing ? (
             <section className="qx-col" style={{ gap: 12 }}>

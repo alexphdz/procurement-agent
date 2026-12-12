@@ -184,7 +184,7 @@ describe("shell", () => {
 describe("assistant", () => {
   test("an expired decision cannot be confirmed", () => {
     render(<ProposalCard heading="Decision · Approve the PO" status="expired" summary="PO to Acme" actions={<Button>Approve and send</Button>} />);
-    expect(screen.getByText(/Expired — the draft changed/)).toBeInTheDocument();
+    expect(screen.getByText(/This draft has changed/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve and send" })).toBeNull();
   });
 });

@@ -30,7 +30,7 @@ export function Questions({ detail, now, refresh, open }: ViewProps) {
               {q.needed.length === 1 ? "1 detail is missing" : `${q.needed.length} details are missing`}
             </h1>
             <span className="qx-lede" style={{ fontSize: 15, lineHeight: "22px" }}>
-              The agent can’t draft the RFQ yet. It wrote these questions for the requester.
+              A few answers and the agent can draft the RFQ. Here are the questions for the requester.
             </span>
           </section>
           <ul className="qx-notes" style={{ gap: 10 }}>
@@ -86,7 +86,7 @@ export function Questions({ detail, now, refresh, open }: ViewProps) {
             body={q.body}
           />
           <section className="qx-col" style={{ gap: 10 }}>
-            {unknown && <span className="qx-hint qx-hint--err">The requester’s email is unknown. Type it to send; it’s remembered for next time.</span>}
+            {unknown && <span className="qx-hint qx-hint--err">We don’t have the requester’s email yet. Add it above to send the questions.</span>}
             <Button
               variant="go"
               icon="send"
@@ -180,7 +180,7 @@ export function ApproveRfq({ detail, now, refresh, open }: ViewProps) {
             <ItemsTable items={rfq.items.length ? rfq.items : detail.case.purchase_request.items} />
           </section>
           {detail.can_correct && (
-            <ActionBar note="Possible until the RFQ is sent.">
+            <ActionBar note="Something off in the request?">
               <Button onClick={() => open("correct")}>Correct the request</Button>
             </ActionBar>
           )}
@@ -201,7 +201,6 @@ export function ApproveRfq({ detail, now, refresh, open }: ViewProps) {
                 label="What should the agent change?"
                 note="Required"
                 placeholder="For example: ask for prices per 100 pieces."
-                hint="The agent redrafts the RFQ and brings it back for your approval."
                 value={comment}
                 autoFocus
                 onChange={(e) => setComment(e.target.value)}

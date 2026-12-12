@@ -31,7 +31,7 @@ export function SignIn({ expired, ended }: SignInProps) {
       setAnswer(`${status} Check your inbox; the link works once and expires in 15 minutes.`);
       setStep("sent");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not reach QUOMP. Check your connection and try again.");
+      setError(err instanceof ApiError ? err.message : "Couldn’t reach QUOMP. Check your connection and try again.");
       setStep("form");
     }
   };
@@ -66,7 +66,7 @@ export function SignIn({ expired, ended }: SignInProps) {
             {expired && <Situation kind="bad">That link expired or was already used. Ask for a new one.</Situation>}
             {ended && !expired && <Flag>Your session ended. Sign in again to continue.</Flag>}
             <p className="qx-lede" style={{ fontSize: 15, lineHeight: "22px" }}>
-              Type your work email. We send you a link to sign in; no password needed.
+              Type your work email and we’ll send you a link to sign in. No password to remember.
             </p>
             <TextInput
               label="Work email"

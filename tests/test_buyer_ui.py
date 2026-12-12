@@ -51,6 +51,15 @@ def test_empty_board_has_the_columns_and_the_page_is_served(store):
     assert old.status_code == 307 and old.headers["location"] == "/ui/"
 
 
+def test_the_private_app_stays_out_of_search_results(store):
+    client = _client(store)
+    for path in ("/", "/api/board", "/api/auth/me"):
+        response = client.get(path, follow_redirects=False)
+        assert response.headers["x-robots-tag"] == "noindex, nofollow", path
+    robots = client.get("/robots.txt")
+    assert robots.status_code == 200 and "Disallow: /api/" in robots.text
+
+
 def test_pasted_request_becomes_a_case_waiting_for_approval(store):
     client = _client(store)
     assert client.post("/api/requests", data={"text": "Need 40 boxes of gloves"}).status_code == 200

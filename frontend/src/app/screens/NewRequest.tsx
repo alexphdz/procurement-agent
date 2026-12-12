@@ -45,7 +45,7 @@ export function NewRequestDialog({ address, onClose, onSent }: DialogProps) {
       onSent(job_id);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The request could not be sent. Try again.");
+      setError(err instanceof Error ? err.message : "The request didn’t go through. Try again.");
       setSending(false);
     }
   };
@@ -83,7 +83,6 @@ export function NewRequestDialog({ address, onClose, onSent }: DialogProps) {
           setText(e.target.value);
           setError(null);
         }}
-        hint={file ? "The file is used; remove it to paste text instead." : undefined}
       />
       <TextInput
         label="Approved by"
@@ -91,7 +90,7 @@ export function NewRequestDialog({ address, onClose, onSent }: DialogProps) {
         placeholder="Name and role, e.g. Laura Méndez, sales manager"
         value={approvedBy}
         onChange={(e) => setApprovedBy(e.target.value)}
-        hint="Without it, the agent waits until the request shows who approved the purchase."
+        hint="If the request doesn’t say who approved it, add it here."
       />
       {error && (
         <span role="alert" style={{ whiteSpace: "normal" }}>
@@ -182,7 +181,7 @@ export function FollowUpOutcome({ outcome, onClose }: { outcome: Outcome; onClos
         It was recognized as a <b style={{ color: "var(--ink)" }}>{kind}</b>
         {outcome.follow_up?.summary ? `: ${outcome.follow_up.summary}` : "."}{" "}
         {outcome.follow_up?.status === "NEEDS_BUYER"
-          ? "It could not be applied by itself, so it’s marked for your review on the case."
+          ? "It needs a look from you: it’s waiting on the case."
           : outcome.follow_up?.status === "APPLIED"
             ? "The case was updated."
             : "Nothing changed on the case."}

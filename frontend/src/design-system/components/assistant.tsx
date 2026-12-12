@@ -60,7 +60,7 @@ export function ProposalCard({ heading, status, caseLink, summary, children, act
         <Situation kind={s.kind}>{s.word}</Situation>
       </div>
       {status === "expired" ? (
-        <span className="qx-meta" style={{ fontSize: 13 }}>Expired — the draft changed. Open the case to see the current one.</span>
+        <span className="qx-meta" style={{ fontSize: 13 }}>This draft has changed. Open the case to see the latest.</span>
       ) : (
         <b style={{ fontWeight: 500 }}>{summary}</b>
       )}

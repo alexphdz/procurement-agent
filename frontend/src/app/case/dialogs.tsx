@@ -18,7 +18,7 @@ interface DialogProps {
 }
 
 const subtitle = (detail: CaseDetail) => `${detail.case.case_id} · ${detail.card.title_main}`;
-const reasonOf = (error: unknown) => (error instanceof Error ? error.message : "That did not work. Try again.");
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : "That didn’t work. Try again.");
 
 export function CaseDialog({ dialog, ...props }: DialogProps & { dialog: Dialog }) {
   switch (dialog) {
@@ -50,11 +50,11 @@ function AddQuote({ detail, onClose, refresh }: DialogProps) {
   const closed = detail.case.state === "COMPARISON_READY" || detail.case.state === "QUOTES_INSUFFICIENT";
   const send = async () => {
     if (!file && !text.trim()) {
-      setError("Attach a file or type the quote. One of the two is needed.");
+      setError("Add the quote file, or type the quote in.");
       return;
     }
     setError(null);
-    const ok = await run("add", () => actions.addQuote(detail.case.case_id, { supplierId, text: text.trim(), file }), "Reading the quote: it will appear in the case");
+    const ok = await run("add", () => actions.addQuote(detail.case.case_id, { supplierId, text: text.trim(), file }), "Got it. Reading the quote now.");
     if (ok) onClose();
   };
   return (
@@ -71,19 +71,18 @@ function AddQuote({ detail, onClose, refresh }: DialogProps) {
       }
     >
       {closed && (
-        <Notes heading="Reception is closed" notes={[{ title: "The comparison will be redone", text: "with this quote, and reception stays closed." }]} />
+        <Notes heading="Reception is closed" notes={[{ title: "That’s fine.", text: "This quote joins the comparison." }]} />
       )}
       <Select
         label="Supplier"
-        hint="Only suppliers invited to this RFQ."
         value={supplierId}
         onChange={(e) => setSupplierId(e.target.value)}
         options={ids.map((id) => ({ value: id, label: supplierName(detail, id) }))}
       />
       <DropZone accept=".pdf,.xlsx,.txt,.eml" formats="PDF, Excel, TXT or EML" label="Drop the quote file here, or choose a file" file={file} onFile={setFile} />
       <TextArea
-        label="And/or type the quote"
-        placeholder="Prices, quantities, lead time and terms as the supplier gave them."
+        label="Or type it in"
+        placeholder="Prices, quantities, lead time and terms, as the supplier sent them"
         style={{ minHeight: 72 }}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -121,14 +120,14 @@ function Invite({ detail, onClose, refresh }: DialogProps) {
   const category = categoryLabel;
   const send = async () => {
     if (!count) {
-      setError("Select at least one supplier or add one.");
+      setError("Pick at least one supplier, or add a new one.");
       return;
     }
     setError(null);
     const news = typed ? [{ ...manual, name: manual.name.trim(), email: manual.email.trim(), country: manual.country.trim().toUpperCase() }] : [];
     const ok = await run("invite", () => actions.invite(detail.case.case_id, [...picked], news), `RFQ sent to ${format.plural(count, "more supplier")}: reception reopened`);
     if (ok) onClose();
-    else setError("The RFQ could not be sent. Your selection is kept.");
+    else setError("The RFQ didn’t go out. Try again in a moment.");
   };
   const main = data ? data.categories[0] : null;
   return (
@@ -143,7 +142,6 @@ function Invite({ detail, onClose, refresh }: DialogProps) {
             {count ? `Approve and send to ${format.plural(count, "supplier")}` : "Send the RFQ"}
           </Button>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <span className="qx-meta">Clicking sends the RFQ: this is your approval.</span>
         </>
       }
     >
@@ -156,11 +154,11 @@ function Invite({ detail, onClose, refresh }: DialogProps) {
       {data && (
         <>
           <span className="qx-meta">
-            They receive the same RFQ with a new deadline. Suppliers already invited are not emailed again, and their quotes are kept. Reception reopens.
+            More quotes, better choice. New suppliers get the same RFQ with a fresh deadline.
           </span>
           <div className="qx-col" style={{ gap: 10 }}>
             <span className="qx-label">{data.suppliers.length ? `Candidates${main ? ` · ${category(main)}` : ""} · not invited yet` : "Candidates"}</span>
-            {data.suppliers.length === 0 && <span>No other active supplier in this category. Add one by hand.</span>}
+            {data.suppliers.length === 0 && <span>There’s no one else in this category yet. Add a supplier below.</span>}
             {data.suppliers.map((s) => (
               <Checkbox
                 key={s.id}
@@ -187,7 +185,7 @@ function Invite({ detail, onClose, refresh }: DialogProps) {
           </div>
           <details open={data.suppliers.length === 0} className="qx-quote">
             <summary style={{ cursor: "pointer", fontWeight: 500 }}>
-              Add a supplier by hand <span className="qx-meta">· saved in the directory</span>
+              Add a supplier by hand
             </summary>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 12 }}>
               <TextInput label="Company name" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} />
@@ -230,7 +228,7 @@ function CloseReception({ detail, onClose, refresh }: DialogProps) {
             variant="ink"
             busy={running === "close"}
             onClick={async () => {
-              if (await run("close", () => actions.closeReception(detail.case.case_id), "Reception closed: comparing what arrived")) onClose();
+              if (await run("close", () => actions.closeReception(detail.case.case_id), "Reception closed. Comparing the quotes now.")) onClose();
             }}
           >
             Close reception and compare
@@ -240,8 +238,8 @@ function CloseReception({ detail, onClose, refresh }: DialogProps) {
       }
     >
       <p className="qx-lede" style={{ margin: 0 }}>
-        {silent.length ? `${silent.join(" and ")} ${silent.length === 1 ? "is" : "are"} left out. ` : ""}
-        You can still add their quotes or invite more suppliers later.
+        {silent.length ? `${silent.join(" and ")} ${silent.length === 1 ? "hasn’t" : "haven’t"} replied yet. ` : ""}
+        If a late quote arrives, you can still add it.
       </p>
     </Modal>
   );
@@ -277,7 +275,7 @@ function Correct({ detail, onClose, refresh }: DialogProps) {
       return;
     }
     if (evidenceMissing) {
-      setError("Marking it Approved needs evidence: who approved it and how.");
+      setError("Tell us who approved it and how, like “Laura Méndez, by email”.");
       return;
     }
     const body: actions.Correction = {
@@ -291,10 +289,10 @@ function Correct({ detail, onClose, refresh }: DialogProps) {
       resolved_gaps: [...gaps],
     };
     if (!body.items.length && !body.required_by && !body.delivery_site && !body.requisition_approval && !body.resolved_gaps.length) {
-      setError("Fill in at least one change, or use a document.");
+      setError("Change at least one field, or use a document instead.");
       return;
     }
-    if (await run("apply", () => actions.correct(id, body), "Correction applied: the agent is redoing the RFQ")) onClose();
+    if (await run("apply", () => actions.correct(id, body), "Thanks. The agent is updating the RFQ.")) onClose();
   };
 
   const now = (value: string | null | undefined) => (value ? `Now ${value}` : <span className="qx-miss">Now missing</span>);
@@ -308,7 +306,6 @@ function Correct({ detail, onClose, refresh }: DialogProps) {
         <>
           <Button variant="ink" busy={running === "apply"} onClick={apply}>Apply the correction</Button>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <span className="qx-meta">The previous version is kept. The RFQ is redrafted and approved again.</span>
         </>
       }
     >
@@ -317,14 +314,14 @@ function Correct({ detail, onClose, refresh }: DialogProps) {
       </div>
       {tab === "data" ? (
         <>
-          <span className="qx-meta">Fill in only what changes. Empty fields keep their current value.</span>
+          <span className="qx-meta">Only fill in what changed.</span>
           {request.items.map((item, i) => (
             <div key={i} className="qx-col" style={{ gap: 8 }}>
               <span className="qx-label">Item {i + 1} · {item.description}</span>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 2fr", gap: 12 }}>
                 <TextInput label="Quantity" placeholder={item.quantity == null ? "missing" : format.quantity(item.quantity)} hint={now(item.quantity == null ? null : format.quantity(item.quantity))} value={items[i].quantity} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} />
                 <TextInput label="Unit" placeholder={item.unit ?? "missing"} hint={now(item.unit)} value={items[i].unit} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} />
-                <TextInput label="Specifications" placeholder="Leave empty to keep" hint={item.specifications ? "Now set" : now(null)} value={items[i].specifications} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, specifications: e.target.value } : x)))} />
+                <TextInput label="Specifications" placeholder="Add or update the specifications" hint={item.specifications ? "Now set" : now(null)} value={items[i].specifications} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, specifications: e.target.value } : x)))} />
               </div>
             </div>
           ))}
@@ -344,16 +341,16 @@ function Correct({ detail, onClose, refresh }: DialogProps) {
             />
             <TextInput
               label="Approved by, and how"
-              note={approval ? "Required for Approved" : "Fills it as Approved"}
-              placeholder="Who approved it and how"
+              note={approval ? "Required" : "Optional"}
+              placeholder="e.g. Laura Méndez, by email"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              error={evidenceMissing && error ? "Marking it Approved needs evidence: who approved it and how." : undefined}
+              error={evidenceMissing && error ? "Tell us who approved it and how, like “Laura Méndez, by email”." : undefined}
             />
           </div>
           {request.spec_gaps.length > 0 && (
             <div className="qx-col" style={{ gap: 8 }}>
-              <span className="qx-label">Open specification gaps · tick when resolved</span>
+              <span className="qx-label">Specification gaps · tick the ones now answered</span>
               {request.spec_gaps.map((gap) => (
                 <Checkbox
                   key={gap}
@@ -373,7 +370,7 @@ function Correct({ detail, onClose, refresh }: DialogProps) {
         </>
       ) : (
         <>
-          <span className="qx-meta">Paste or attach the corrected request, or the requester’s answer. The agent reads it for this case only.</span>
+          <span className="qx-meta">Paste or attach the corrected request, or the requester’s reply.</span>
           <DropZone accept=".txt,.eml,.pdf,.xlsx,.json" formats="TXT, EML, PDF, Excel or JSON" label="Drop a file here, or choose a file" file={file} onFile={setFile} />
           <TextArea label="Or paste it" value={text} disabled={!!file} onChange={(e) => setText(e.target.value)} />
         </>
@@ -413,7 +410,7 @@ function Reject({ detail, onClose, refresh, target }: DialogProps & { target: "R
         </>
       }
     >
-      <p className="qx-lede" style={{ margin: 0 }}>Nothing is sent. The case closes for good and can’t be reopened.</p>
+      <p className="qx-lede" style={{ margin: 0 }}>Once rejected, the case closes for good.</p>
       <TextArea label="Reason" note="Optional" placeholder="For example: covered by the annual contract." value={reason} onChange={(e) => setReason(e.target.value)} />
     </Modal>
   );

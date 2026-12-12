@@ -39,7 +39,7 @@ export function Frame({ section, title, subtitle, actions, back, aside, onNewReq
       location.hash = "#/";
       setTimeout(() => location.reload(), 600); // cases, suppliers, history, team and chat all change
     } catch (error) {
-      toast.show(error instanceof Error ? error.message : "Could not switch company", { kind: "err" });
+      toast.show(error instanceof Error ? error.message : "Couldn’t switch company. Try again.", { kind: "err" });
     }
   };
 
@@ -78,7 +78,6 @@ export function Frame({ section, title, subtitle, actions, back, aside, onNewReq
             <span style={{ width: 220 }}>
               <LoadLine label={`Switching to ${switching}`} />
             </span>
-            <span className="qx-meta" style={{ fontSize: 13 }}>Cases, suppliers, history, team and chat all change.</span>
           </div>
         </div>
       ) : (

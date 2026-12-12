@@ -110,7 +110,7 @@ export function Assistant({ caseId, onClose }: AssistantProps) {
       load();
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) setRefused(error.message);
-      else toast.show(error instanceof Error ? error.message : "The message could not be sent.", { kind: "err" });
+      else toast.show(error instanceof Error ? error.message : "Your message didn’t go through. Try again.", { kind: "err" });
     }
   };
 
@@ -120,7 +120,7 @@ export function Assistant({ caseId, onClose }: AssistantProps) {
       setRefused(null);
       load();
     } catch (error) {
-      toast.show(error instanceof Error ? error.message : "Could not start over.", { kind: "err" });
+      toast.show(error instanceof Error ? error.message : "Couldn’t start a new conversation. Try again.", { kind: "err" });
     }
   };
 
@@ -199,7 +199,6 @@ export function Assistant({ caseId, onClose }: AssistantProps) {
             <Icon name="send" size="s" />
           </button>
         </div>
-        <span className="qx-meta">Enter sends · Shift+Enter adds a line</span>
       </form>
     </aside>
   );
@@ -210,7 +209,7 @@ function Empty({ onAsk }: { onAsk: (q: string) => void }) {
     <div className="qx-col" style={{ gap: 12, marginTop: "auto" }}>
       <span className="qx-h3">Ask about your cases</span>
       <span className="qx-meta" style={{ fontSize: 13 }}>
-        Actions are prepared as cards. Nothing changes until you confirm, and the assistant never approves or sends.
+        Ask about status, suppliers, prices or what needs your attention. Here are a few ideas.
       </span>
       <div className="qx-col" style={{ gap: 8, alignItems: "flex-start" }}>
         {EXAMPLES.map((q) => (
@@ -301,12 +300,12 @@ function ProposalView({ proposal: p, refresh }: { proposal: Proposal; refresh: (
         }
         if (p.action === "send_questions" && to.trim()) decided.to = to.trim();
         await confirm(p.id, decided);
-        toast.show("Confirmed: running in the background");
+        toast.show("Done. The agent is on it.");
       } else {
         await cancel(p.id);
       }
     } catch (error) {
-      toast.show(error instanceof Error ? error.message : "That did not work.", { kind: "err" });
+      toast.show(error instanceof Error ? error.message : "That didn’t work. Try again.", { kind: "err" });
     } finally {
       setBusy(false);
       refresh();
@@ -333,7 +332,7 @@ function ProposalView({ proposal: p, refresh }: { proposal: Proposal; refresh: (
         <StatusWord status={status} word={word} />
       </div>
       {status === "expired" ? (
-        <span className="qx-meta" style={{ fontSize: 13 }}>Expired — the draft changed. Open the case to see the current one.</span>
+        <span className="qx-meta" style={{ fontSize: 13 }}>This draft has changed. Open the case to see the latest.</span>
       ) : (
         <>
           {!decision && <b style={{ fontWeight: 500 }}>{p.summary}</b>}

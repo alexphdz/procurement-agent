@@ -201,7 +201,7 @@ function Then({ cards, now }: { cards: Card[]; now: Date }) {
         <h2 className="qx-h3">Then</h2>
         <span className="qx-meta">{cards.length ? `${format.plural(cards.length, "more decision")} · newest first` : "nothing else"}</span>
       </div>
-      {cards.length === 0 && <span className="qx-meta" style={{ fontSize: 13 }}>That is the only decision waiting.</span>}
+      {cards.length === 0 && <span className="qx-meta" style={{ fontSize: 13 }}>That’s the only one for now.</span>}
       {cards.map((card) => {
         const fig = rowFigure(card, now);
         return (
@@ -256,7 +256,7 @@ function ToCheck({ cards, now }: { cards: Card[]; now: Date }) {
         <h2 className="qx-h3">To check</h2>
         <span className="qx-meta">{cards.length ? `${format.plural(cards.length, "case")} · stuck or a follow-up` : "nothing"}</span>
       </div>
-      {cards.length === 0 && <span className="qx-meta" style={{ fontSize: 13, paddingTop: 8 }}>No case is stuck.</span>}
+      {cards.length === 0 && <span className="qx-meta" style={{ fontSize: 13, paddingTop: 8 }}>Nothing stuck.</span>}
       {cards.map((card) => (
         <PanelRow key={card.case_id} variant="open" href={caseHref(card.case_id)}>
           <span className="qx-grow">
@@ -282,7 +282,7 @@ function FirstUse({ address, onNewRequest }: { address: string; onNewRequest: ()
           No cases yet. <em>Send the first request.</em>
         </h1>
         <p className="qx-lede" style={{ maxWidth: 520 }}>
-          Forward a purchase request to the agent address, or hand one over here. The agent reads it and drafts the RFQ for your approval.
+          Forward a purchase request to your agent address, or add one here. The agent reads it and drafts an RFQ for you to review.
         </p>
       </div>
       <div className="qx-col" style={{ gap: 16 }}>

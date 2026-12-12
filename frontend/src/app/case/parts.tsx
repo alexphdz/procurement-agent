@@ -151,7 +151,7 @@ export function useAction(refresh: () => void) {
       refresh();
       return true;
     } catch (error) {
-      toast.show(error instanceof Error ? error.message : "That did not work. Try again.", { kind: "err", ms: 9000 });
+      toast.show(error instanceof Error ? error.message : "That didn’t work. Try again.", { kind: "err", ms: 9000 });
       refresh();
       return false;
     } finally {

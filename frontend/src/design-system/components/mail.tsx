@@ -35,7 +35,7 @@ export function MailPreview({ title, to, subject, body, files, fill }: MailPrevi
     <section className="qx-mail" style={fill ? { flex: 1, minHeight: 0 } : undefined} aria-label={title}>
       <div className="qx-row qx-between" style={{ padding: "16px 20px 0" }}>
         <h2 className="qx-h3">{title}</h2>
-        <span className="qx-meta">plain text · exact</span>
+        <span className="qx-meta">plain text</span>
       </div>
       <div className="qx-mail__head" style={{ borderBottom: 0, paddingBottom: 8, alignItems: "center" }}>
         <span>To</span>

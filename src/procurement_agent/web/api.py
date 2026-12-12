@@ -881,7 +881,36 @@ def install(
         the #fragment across the redirect and the routes are the same."""
         return RedirectResponse("/ui/", status_code=307)
 
+    @app.get("/robots.txt", include_in_schema=False)
+    def robots() -> PlainTextResponse:
+        """A private app: crawlers may read the pages only to see that they are noindex."""
+        return PlainTextResponse("User-agent: *\nDisallow: /api/\n")
+
+    app.add_middleware(NoIndexMiddleware)
     mount_official_ui(app, UI_DIST)
+
+
+NOINDEX = (b"x-robots-tag", b"noindex, nofollow")
+
+
+class NoIndexMiddleware:
+    """Pure ASGI: every response says `X-Robots-Tag: noindex, nofollow`. Sign-in, cases and the
+    API never belong in search results; a public site, when there is one, lives elsewhere."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def tagged(message):
+            if message["type"] == "http.response.start":
+                message["headers"] = [*message.get("headers", []), NOINDEX]
+            await send(message)
+
+        await self.app(scope, receive, tagged)
 
 
 def _outgoing(case: Case, directory: list, config: BuyerConfig) -> dict[str, Any]:

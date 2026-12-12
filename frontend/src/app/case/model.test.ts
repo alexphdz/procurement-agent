@@ -37,7 +37,7 @@ describe("replies and check notes", () => {
     ]);
     expect(checkNotes(d)).toEqual([
       "Cartonera del Bajío declined to quote.",
-      "The quote from Empaques Acme could not be read. The original email is kept in the case record.",
+      "The quote from Empaques Acme couldn’t be read. The original email is in the case record.",
       "1 supplier did not reply before the deadline (14 Dec).",
     ]);
   });
@@ -53,7 +53,7 @@ describe("replies and check notes", () => {
       "The request does not say who approved this purchase.",
     ]);
     const follow = { at: "2026-12-10T18:05:00Z", source: "email", kind: "CORRECTION" as const, summary: "Qty 2,000", changes: [], rejected_changes: [], status: "NEEDS_BUYER" as const, detail: "" };
-    expect(checkNotes(detail({ case: { follow_ups: [follow] } }))[0]).toMatch(/wrote again after the RFQ was sent/);
+    expect(checkNotes(detail({ case: { follow_ups: [follow] } }))[0]).toMatch(/wrote again after the RFQ went out/);
   });
 });
 

@@ -59,7 +59,7 @@ describe("suppliers (SUP-01…08)", () => {
       "PATCH /api/suppliers/SUP-0112": () => supplier({ lead_time_days: 5 }),
     });
     await wrap(<Suppliers />);
-    expect(screen.getByText("active · the agent only invites these").previousSibling).toHaveTextContent("1");
+    expect(screen.getByText("active").previousSibling).toHaveTextContent("1");
     fireEvent.change(screen.getByLabelText("Search name, email, city or ID"), { target: { value: "tijuana" } });
     expect(screen.getByText("No supplier matches “tijuana”")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Search name, email, city or ID"), { target: { value: "" } });

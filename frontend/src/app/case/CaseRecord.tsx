@@ -205,7 +205,7 @@ function QuotesSection({ detail, now }: { detail: CaseDetail; now: Date }) {
 
 function ComparisonSection({ detail, now }: { detail: CaseDetail; now: Date }) {
   const cmp = detail.case.comparison;
-  if (!cmp) return <Empty>The comparison starts with the first valid quote.</Empty>;
+  if (!cmp) return <Empty>No quotes yet.</Empty>;
   const sel = detail.case.selection;
   const rows = [...cmp.rows].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
   const files = detail.files.filter((f) => !/^PO-/i.test(f));
@@ -213,7 +213,7 @@ function ComparisonSection({ detail, now }: { detail: CaseDetail; now: Date }) {
     <>
       <div className="qx-quote qx-col" style={{ gap: 4 }}>
         <b>
-          {cmp.status === "FINAL" ? "Final" : "Draft · updates with each quote"}
+          {cmp.status === "FINAL" ? "Final" : "Draft"}
           {sel && ` · ${supplierName(detail, sel.supplier_id)} chosen${sel.rank ? ` · rank ${sel.rank}` : ""}`}
         </b>
         {sel && (
@@ -302,7 +302,7 @@ const FOLLOW: Record<string, { kind: "done" | "you" | "off"; word: string }> = {
 
 function FollowSection({ detail, now }: { detail: CaseDetail; now: Date }) {
   const list = detail.case.follow_ups;
-  if (!list.length) return <Empty>No follow-ups: the requester has not written again.</Empty>;
+  if (!list.length) return <Empty>No follow-ups from the requester.</Empty>;
   return (
     <>
       {[...list].reverse().map((f, i) => (

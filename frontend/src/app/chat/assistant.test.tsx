@@ -100,7 +100,7 @@ describe("assistant (CHAT-01…14)", () => {
       msg({ proposal: { id: "p3", case_id: "PR-1", action: "invite_suppliers", kind: "action", summary: "Invite 2 suppliers", status: "DONE", result: "RFQ sent to 2 more suppliers", facts: {} } }),
     ]);
     await open(null);
-    expect(screen.getByText(/Expired — the draft changed/)).toBeInTheDocument();
+    expect(screen.getByText(/This draft has changed/)).toBeInTheDocument();
     expect(screen.getByText("RFQ sent to 2 more suppliers")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Approve and send/ })).toBeNull();
   });

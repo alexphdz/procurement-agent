@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScreenLoading } from "./Loading";
 import { Icon, Pill, ToastProvider } from "../design-system";
 import { Catalog } from "../catalog/Catalog";
@@ -9,7 +9,7 @@ import { History } from "./directory/History";
 import { Suppliers } from "./directory/Suppliers";
 import { Team } from "./directory/Team";
 import { Frame } from "./Frame";
-import { useRoute, type Route } from "./route";
+import { pageTitle, useRoute, type Route } from "./route";
 import { Activity, problemCount } from "./screens/Activity";
 import { AllCases } from "./screens/AllCases";
 import { Home } from "./screens/Home";
@@ -31,6 +31,10 @@ export function App() {
 function Gate() {
   const route = useRoute();
   const { state } = useSession();
+  const title = pageTitle(route, state.status !== "out");
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
   if (route.page === "design-system") return <Catalog />;
   if (state.status === "loading") return <Loading />;
   if (state.status === "out") return <SignIn expired={route.page === "login" && route.expired} ended={state.ended} />;

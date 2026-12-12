@@ -26,7 +26,7 @@ export function Team() {
       await api.changeMember(member.id, body);
       toast.show("Saved");
     } catch (e) {
-      setRowError({ id: member.id, text: e instanceof Error ? e.message : "Could not save." });
+      setRowError({ id: member.id, text: e instanceof Error ? e.message : "Couldn’t save. Try again." });
     }
     load();
   };
@@ -41,7 +41,7 @@ export function Team() {
     <div className="qx-scroll" style={{ padding: "28px 40px" }}>
       <div className="qx-col" style={{ gap: 24, maxWidth: 1040 }}>
         <p className="qx-lede" style={{ margin: 0 }}>
-          Everyone here sees the same cases, suppliers and history of the company. Admins can invite people and change roles.
+          Everyone on the team works from the same cases, suppliers and history. Admins invite people and set roles.
         </p>
         <Table
           caption="Members"
@@ -109,7 +109,7 @@ function Invite({ onInvited }: { onInvited: () => void }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError("Name and a valid email are needed");
+      setError("Add a name and a valid email.");
       return;
     }
     setSending(true);
@@ -122,7 +122,7 @@ function Invite({ onInvited }: { onInvited: () => void }) {
       setRole("buyer");
       onInvited();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not invite.");
+      setError(err instanceof Error ? err.message : "Couldn’t send the invitation. Try again.");
     } finally {
       setSending(false);
     }
@@ -131,7 +131,7 @@ function Invite({ onInvited }: { onInvited: () => void }) {
     <Panel className="qx-col" style={{ gap: 16 }}>
       <div className="qx-col" style={{ gap: 2 }}>
         <h2 className="qx-h3">Invite someone</h2>
-        <span className="qx-meta">They get an email with a sign-in link: 15 minutes, single use.</span>
+        <span className="qx-meta">We’ll email them a link to sign in.</span>
       </div>
       <form className="qx-form4" style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr 160px auto", gap: 12, alignItems: "end" }} onSubmit={submit}>
         <TextInput label="Name" placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} />

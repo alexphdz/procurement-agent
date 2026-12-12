@@ -44,7 +44,7 @@ export function Suppliers() {
     try {
       setPreview({ name: file.name, result: await api.previewSuppliers(file) });
     } catch (e) {
-      toast.show(e instanceof Error ? e.message : "The file could not be read.", { kind: "err" });
+      toast.show(e instanceof Error ? e.message : "We couldn’t read that file. Check it’s Excel or CSV and try again.", { kind: "err" });
     }
   };
 
@@ -76,7 +76,7 @@ export function Suppliers() {
             <h1 className="qx-display">
               No suppliers <em>yet.</em>
             </h1>
-            <p className="qx-lede">The agent chooses who to invite from this list. Import your suppliers from Excel or CSV to start.</p>
+            <p className="qx-lede">The agent invites suppliers from this list, so start with yours. Import them from Excel or CSV; the template shows the columns.</p>
             <div className="qx-row">
               {importButton}
               {template}
@@ -93,7 +93,7 @@ export function Suppliers() {
               </div>
               <div className="qx-col" style={{ gap: 0 }}>
                 <Figure>{format.count(active)}</Figure>
-                <span className="qx-meta">active · the agent only invites these</span>
+                <span className="qx-meta">active</span>
               </div>
             </div>
             <div className="qx-row" style={{ gap: 8 }}>
@@ -206,7 +206,7 @@ function EditSupplier({ supplier, onClose, onSaved }: { supplier: Supplier; onCl
   const save = async () => {
     const days = Number(lead);
     if (!Number.isInteger(days) || days < 0) {
-      setError("Lead time is a whole number of days.");
+      setError("Lead time in whole days, like 7.");
       return;
     }
     setSaving(true);
@@ -220,7 +220,7 @@ function EditSupplier({ supplier, onClose, onSaved }: { supplier: Supplier; onCl
       toast.show(`${supplier.name} saved`);
       onSaved();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save.");
+      setError(e instanceof Error ? e.message : "Couldn’t save. Try again.");
       setSaving(false);
     }
   };
@@ -241,9 +241,8 @@ function EditSupplier({ supplier, onClose, onSaved }: { supplier: Supplier; onCl
       <TextInput label="Lead time" hint="Whole days." inputMode="numeric" value={lead} onChange={(e) => setLead(e.target.value)} />
       <Checkbox checked={active} onChange={(e) => setActive(e.target.checked)}>
         Active
-        <span className="qx-meta" style={{ display: "block" }}>The agent only invites active suppliers.</span>
+        <span className="qx-meta" style={{ display: "block" }}>Active suppliers get your RFQs.</span>
       </Checkbox>
-      <span className="qx-meta" style={{ fontSize: 13 }}>Name, city, country and currency change only through a new import.</span>
       {error && (
         <span role="alert">
           <Situation kind="bad">{error}</Situation>
@@ -281,7 +280,7 @@ function ImportPreview({ name, result, onClose, onDone }: { name: string; result
       toast.show(`${format.plural(counts.added + counts.updated, "supplier")} imported: ${counts.added} new, ${counts.updated} updated`);
       onDone();
     } catch (e) {
-      toast.show(e instanceof Error ? e.message : "The import failed.", { kind: "err" });
+      toast.show(e instanceof Error ? e.message : "The import didn’t go through. Try again.", { kind: "err" });
       setSaving(false);
     }
   };
@@ -298,7 +297,6 @@ function ImportPreview({ name, result, onClose, onDone }: { name: string; result
             Import {format.plural(importable, "supplier")}
           </Button>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <span className="qx-meta">Nothing is saved until you confirm.</span>
         </>
       }
     >
@@ -310,7 +308,7 @@ function ImportPreview({ name, result, onClose, onDone }: { name: string; result
           </div>
         ))}
       </div>
-      {!importable && <Situation kind="bad">No row can be imported. Fix the file and upload it again.</Situation>}
+      {!importable && <Situation kind="bad">Nothing here can be imported yet. Fix the file and upload it again.</Situation>}
       {groups.add.length > 0 && (
         <div className="qx-col" style={{ gap: 8 }}>
           <span className="qx-h3">New · {groups.add.length}</span>

@@ -154,7 +154,7 @@ describe("waiting for quotes (H) and checks (G)", () => {
     wrap(<Closed {...props(d)} />);
     expect(screen.getByRole("heading", { name: "PO sent to Cartonera del Bajío" })).toBeInTheDocument();
     expect(screen.getByText(/PO-0094 for 40,400.00 MXN · approved by Alexis · 10 Dec · 21:04/)).toBeInTheDocument();
-    expect(screen.getByText("This case is closed. Nothing else can be decided here.")).toBeInTheDocument();
+    expect(screen.getByText("All done here. This case is closed.")).toBeInTheDocument();
   });
 });
 

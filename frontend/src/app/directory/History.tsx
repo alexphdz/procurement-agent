@@ -40,7 +40,7 @@ export function History() {
     try {
       setResult({ query: q.trim(), data: await api.searchHistory(q.trim(), unit.trim(), currency.trim().toUpperCase()) });
     } catch (err) {
-      toast.show(err instanceof Error ? err.message : "The search failed.", { kind: "err" });
+      toast.show(err instanceof Error ? err.message : "The search didn’t go through. Try again.", { kind: "err" });
     } finally {
       setSearching(false);
     }
@@ -51,7 +51,7 @@ export function History() {
     try {
       setPreview({ name: file.name, data: await api.previewHistory(file) });
     } catch (e) {
-      toast.show(e instanceof Error ? e.message : "The file could not be read.", { kind: "err" });
+      toast.show(e instanceof Error ? e.message : "We couldn’t read that file. Check it’s Excel or CSV and try again.", { kind: "err" });
     }
   };
 
@@ -78,7 +78,7 @@ export function History() {
             <h1 className="qx-display">
               Nothing remembered <em>yet.</em>
             </h1>
-            <p className="qx-lede">Every quote and every PO is remembered from now on. Past purchases can be imported from Excel or CSV to compare from day one.</p>
+            <p className="qx-lede">This is where your prices live, so every new quote can be checked against what you paid before. Import past purchases from Excel or CSV to start today.</p>
             <div className="qx-row">
               {importButton}
               <DemoButton onLoaded={(n) => { setDemoLoaded(n); load(); }} />
@@ -108,7 +108,7 @@ export function History() {
           {demoLoaded != null && <Flag>Demo history loaded: {format.count(demoLoaded)} synthetic prices, labelled “Demo” wherever they appear. For testing only.</Flag>}
           <form className="qx-row" style={{ gap: 12, alignItems: "flex-end", flexWrap: "wrap" }} onSubmit={search}>
             <div style={{ width: 360 }}>
-              <TextInput label="Description" placeholder="Any language. Matched by meaning." value={q} onChange={(e) => setQ(e.target.value)} />
+              <TextInput label="Description" placeholder="e.g. nitrile gloves, size M" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             <div style={{ width: 140 }}>
               <TextInput label="Unit" note="Optional" placeholder="any" value={unit} onChange={(e) => setUnit(e.target.value)} />
@@ -120,7 +120,7 @@ export function History() {
               Search
             </Button>
           </form>
-          <p className="qx-meta" style={{ margin: 0 }}>Similar items are found by meaning, in any language. Prices are only compared in the same unit and currency.</p>
+          <p className="qx-meta" style={{ margin: 0 }}>Tip: describe the item in your own words. “Cinta canela” also finds “packing tape”.</p>
           {result && <Result query={result.query} data={result.data} unit={unit} currency={currency} />}
         </div>
       )}
@@ -146,13 +146,13 @@ function DemoButton({ onLoaded }: { onLoaded: (n: number) => void }) {
     <Button
       variant="ghost"
       busy={busy}
-      title="Synthetic history labelled demo, for testing"
+      title="Sample prices to try things out, marked as demo"
       onClick={async () => {
         setBusy(true);
         try {
           onLoaded((await api.loadDemoHistory()).added);
         } catch (e) {
-          toast.show(e instanceof Error ? e.message : "Could not load the demo history.", { kind: "err" });
+          toast.show(e instanceof Error ? e.message : "Couldn’t load the demo history. Try again.", { kind: "err" });
         } finally {
           setBusy(false);
         }
@@ -171,7 +171,7 @@ function Result({ query, data, unit, currency }: { query: string; data: HistoryR
     return (
       <div className="qx-col" style={{ gap: 6 }}>
         <span className="qx-h2">Nothing similar to “{query}”</span>
-        <span className="qx-meta">No past quote, PO or imported price looks like this item.</span>
+        <span className="qx-meta">Nothing like this in your history yet. Try other words or a broader description.</span>
       </div>
     );
   }
@@ -268,7 +268,7 @@ function HistoryImportPreview({ name, data, onClose, onDone }: { name: string; d
                 toast.show(`${format.plural(added, "price")} added to the history`);
                 onDone();
               } catch (e) {
-                toast.show(e instanceof Error ? e.message : "The import failed.", { kind: "err" });
+                toast.show(e instanceof Error ? e.message : "The import didn’t go through. Try again.", { kind: "err" });
                 setSaving(false);
               }
             }}

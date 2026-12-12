@@ -19,7 +19,7 @@ export function Working({ detail }: ViewProps) {
     <OneColumn>
       <Headline
         title={detail.card.status}
-        lede="Usually under a minute. Decisions and other actions come back when it finishes. This screen updates by itself."
+        lede="This usually takes under a minute."
       />
       <SoFar events={detail.timeline} />
     </OneColumn>
@@ -74,10 +74,10 @@ export function Check({ detail, now, open }: ViewProps) {
         note={
           detail.can_correct
             ? state === "INTAKE_DONE" && detail.case.decision.action === "HOLD_FOR_APPROVAL"
-              ? "Add who approved it and the agent continues."
+              ? "Know who approved it? Add it and the agent carries on."
               : "Paste the answer or attach a corrected file."
             : detail.can_invite
-              ? "Inviting reopens reception. Adding a quote redoes the comparison."
+              ? "Need more options? Invite more suppliers, or add a quote you received."
               : undefined
         }
       >
@@ -163,7 +163,7 @@ export function Closed({ detail, now, openRecord }: ViewProps) {
           />
         </section>
       )}
-      <ActionBar note="This case is closed. Nothing else can be decided here.">
+      <ActionBar note="All done here. This case is closed.">
         <RecordButton onClick={openRecord} />
       </ActionBar>
     </OneColumn>

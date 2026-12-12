@@ -95,7 +95,7 @@ export function checkNotes(detail: CaseDetail): string[] {
   if (c.state === "QUOTES_INSUFFICIENT") {
     for (const r of replies(detail)) {
       if (r.reply === "declined") notes.push(`${r.name} declined to quote.`);
-      if (r.reply === "unread") notes.push(`The quote from ${r.name} could not be read. The original email is kept in the case record.`);
+      if (r.reply === "unread") notes.push(`The quote from ${r.name} couldn’t be read. The original email is in the case record.`);
     }
     const silent = replies(detail).filter((r) => r.reply === "waiting").length;
     const rfq = currentRfq(detail);
@@ -104,7 +104,7 @@ export function checkNotes(detail: CaseDetail): string[] {
   }
   const followUps = c.follow_ups.filter((f) => f.status === "NEEDS_BUYER");
   if (followUps.length) {
-    notes.push("The requester wrote again after the RFQ was sent, so the change was not applied.");
+    notes.push("The requester wrote again after the RFQ went out, so the change is on hold.");
     notes.push("Review it. If it stands, invite suppliers again or tell the ones already invited.");
     return notes;
   }

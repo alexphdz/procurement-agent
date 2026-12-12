@@ -82,7 +82,7 @@ export function CaseScreen({ id, onNewRequest }: { id: string; onNewRequest: () 
     if (before && before !== current && DECISIONS.has(before) && Date.now() - ownAction.current > 10000) {
       const last = [...detail.timeline].reverse().find((e) => e.decision);
       toast.show(
-        last ? `${last.text} by ${last.actor} at ${format.time(last.at)}. This screen shows the case as it is now.` : "The case changed while you were looking. This screen shows it as it is now.",
+        last ? `Heads up: ${last.text.charAt(0).toLowerCase()}${last.text.slice(1)} by ${last.actor} at ${format.time(last.at)}. You’re seeing the latest.` : "Heads up: this case just changed. You’re seeing the latest.",
         { sticky: true },
       );
       setDialog(null);
